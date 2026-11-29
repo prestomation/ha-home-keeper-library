@@ -16,7 +16,7 @@ the cover from [Open Library](https://openlibrary.org). Use it to fill a shelf i
 5. Do step 4 again for each book on the shelf.
 6. Select **Next shelf** to go on with the next shelf, or **Done** to see the summary.
 
-If the light is low and the phone has a torch, select **Light**.
+If the light is low and the phone has a flashlight, select **Light**.
 
 ## Enter an ISBN
 

@@ -233,7 +233,7 @@ def test_cli_bad_allowlist_exits_2(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Realistic log text: compose prefix, colour codes, tracebacks
+# Realistic log text: compose prefix, color codes, tracebacks
 # ---------------------------------------------------------------------------
 
 PREFIX = "homeassistant-1  | "
@@ -283,12 +283,12 @@ def test_real_compose_log_finds_the_blocking_call():
     assert "diagnostics.py, line 34" in findings[0].text
 
 
-def test_colour_codes_are_removed():
+def test_color_codes_are_removed():
     log = f"{PREFIX}\x1b[33m{REAL_BLOCKING_LINE}\x1b[0m\n"
     assert len(run(log)) == 1
 
 
-def test_compose_prefix_with_colour_codes_is_removed():
+def test_compose_prefix_with_color_codes_is_removed():
     log = f"\x1b[36mhomeassistant-1  |\x1b[0m {REAL_BLOCKING_LINE}\n"
     assert len(run(log)) == 1
 

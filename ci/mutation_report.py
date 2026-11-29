@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Score a mutation-testing run, summarise it, and gate on a threshold.
+"""Score a mutation-testing run, summarize it, and gate on a threshold.
 
 Two input formats, one output shape:
 

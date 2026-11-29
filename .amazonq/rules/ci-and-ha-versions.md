@@ -19,7 +19,7 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
 | `ha-beta.yml` | nightly against HA `beta`; gates nothing, files and closes `ha-beta-regression` |
 | `pytest_coverage.yml` | runs the coverage; `post_coverage_to_pr.yml` posts the comment |
 | `release.yml` | tags and publishes on merge ([changelog-and-release.md](changelog-and-release.md)) |
-| `preview-release.yml` | an installable `X.Y.Z.dev<pr>` build for a labelled PR |
+| `preview-release.yml` | an installable `X.Y.Z.dev<pr>` build for a labeled PR |
 | `docs-deploy.yml` | publishes the docs site after a stable release |
 | `hacs.yml` | HACS validation |
 
