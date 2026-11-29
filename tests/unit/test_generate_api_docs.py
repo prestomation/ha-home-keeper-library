@@ -6,7 +6,7 @@ when ``services.yaml`` and ``strings.json`` disagree about an action's wording,
 the localized string wins. That is the whole promise of the page: it says what
 Home Assistant's own dialogs say.
 
-One test runs against the real repo, asserting every modelled surface actually
+One test runs against the real repo, asserting every modeled surface actually
 reaches the output. It is the check that catches a broken generator on a pull
 request that never touches ``website/`` and so never builds the site.
 """

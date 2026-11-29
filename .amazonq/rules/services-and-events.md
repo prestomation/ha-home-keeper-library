@@ -69,7 +69,7 @@ How the surfaces work is in [events-api](../../docs/design/events-api.md). Integ
   views, and the events of Home Keeper that the library listens for. A new one is not
   done until it has a spec there. `tests/unit/test_api_surface.py` parses the source and
   fails on drift.
-- **Never write a second literal list beside a modelled one.**
+- **Never write a second literal list beside a modeled one.**
 - **The model holds names and structure only.** Labels and descriptions come from
   `services.yaml` and `strings.json`. Never put a user-facing sentence in
   `api_surface.py`. `EventSpec.summary` is the 1 exception, because a bus event has no

@@ -179,7 +179,7 @@ def _table(headers: list[str], rows: list[list[str]]) -> list[str]:
 
 
 def _fields_table(fields: Any) -> list[str]:
-    """Render modelled :class:`Field` rows, dropping the columns nobody filled."""
+    """Render modeled :class:`Field` rows, dropping the columns nobody filled."""
     rows = [
         [f"`{f.name}`", f"`{cell(f.type)}`" if f.type else "", cell(f.note)]
         for f in fields
@@ -212,7 +212,7 @@ def render_surface_coverage(sources: Sources) -> list[str]:
 
 
 def render_services(sources: Sources) -> list[str]:
-    """One section per action, labelled exactly as the service dialog labels it."""
+    """One section per action, labeled exactly as the service dialog labels it."""
     surface, yaml_doc, strings = sources
     lines = [
         "## Actions",
