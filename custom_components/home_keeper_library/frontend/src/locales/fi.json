@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Tätä ei voi perua.",
   "confirm.copy": "Poistetaanko teoksen ”{title}” kappale muodossa {format}? Kirja ja sen lukutila säilyvät.",
   "confirm.cover": "Korvataanko kansi, jonka lisäsit kirjalle ”{title}”, Open Libraryn kannella? Kirjasto poistaa kuvasi.",
+  "confirm.cover_photo": "Korvataanko kansi, jonka lisäsit kirjalle ”{title}”, uudella kuvalla? Kirjasto poistaa vanhan kuvasi.",
   "confirm.cover_title": "Korvataanko oma kansi?",
   "confirm.delete_item": "Poistetaanko ”{name}”?",
   "confirm.goes_with": "Nämä poistuvat sen mukana:",

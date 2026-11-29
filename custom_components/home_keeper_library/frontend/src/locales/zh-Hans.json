@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "此操作无法撤销。",
   "confirm.copy": "删除《{title}》的{format}副本？图书和阅读状态会保留。",
   "confirm.cover": "用 Open Library 的封面替换你为《{title}》添加的封面？书库会删除你的图片。",
+  "confirm.cover_photo": "用新照片替换你为《{title}》添加的封面？书库会删除你的旧图片。",
   "confirm.cover_title": "替换你的封面？",
   "confirm.delete_item": "删除“{name}”？",
   "confirm.goes_with": "以下内容会一起删除：",

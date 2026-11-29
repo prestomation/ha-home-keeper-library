@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Det kan ikke fortrydes.",
   "confirm.copy": "Slet {format}-eksemplaret af “{title}”? Bogen og dens læsestatus bliver.",
   "confirm.cover": "Erstat det omslag, du har tilføjet til “{title}”, med omslaget fra Open Library? Biblioteket sletter dit billede.",
+  "confirm.cover_photo": "Erstat det omslag, du har tilføjet til “{title}”, med det nye billede? Biblioteket sletter dit gamle billede.",
   "confirm.cover_title": "Erstat dit omslag?",
   "confirm.delete_item": "Slet “{name}”?",
   "confirm.goes_with": "Disse følger med:",

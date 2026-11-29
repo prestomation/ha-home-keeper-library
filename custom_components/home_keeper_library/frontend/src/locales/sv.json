@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Det går inte att ångra.",
   "confirm.copy": "Ta bort {format}-exemplaret av ”{title}”? Boken och lässtatusen finns kvar.",
   "confirm.cover": "Ersätta omslaget som du lade till för ”{title}” med omslaget från Open Library? Biblioteket tar bort din bild.",
+  "confirm.cover_photo": "Ersätta omslaget som du lade till för ”{title}” med det nya fotot? Biblioteket tar bort din gamla bild.",
   "confirm.cover_title": "Ersätta ditt omslag?",
   "confirm.delete_item": "Ta bort ”{name}”?",
   "confirm.goes_with": "Dessa följer med:",

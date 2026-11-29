@@ -130,6 +130,7 @@
   "confirm.cannot_undo": "No se puede deshacer.",
   "confirm.copy": "¿Eliminar el ejemplar en {format} de «{title}»? El libro y su estado de lectura se mantienen.",
   "confirm.cover": "¿Reemplazar la portada que añadiste para «{title}» por la de Open Library? La biblioteca elimina tu imagen.",
+  "confirm.cover_photo": "¿Reemplazar la portada que añadiste para «{title}» por la foto nueva? La biblioteca elimina tu imagen anterior.",
   "confirm.cover_title": "¿Reemplazar tu portada?",
   "confirm.delete_item": "¿Eliminar «{name}»?",
   "confirm.goes_with": "Se eliminan con él:",

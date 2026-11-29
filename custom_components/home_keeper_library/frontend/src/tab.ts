@@ -775,7 +775,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         if (!book) return;
         // A custom photo is deleted by this swap. Any other cover is easy to bring back.
         if (book.cover?.kind === 'custom') {
-          this._confirm(confirms.replaceCover(book), () => this._run('set_cover', { book_id: book.id, kind: 'openlibrary' }));
+          this._confirm(confirms.replaceCover(book, 'openlibrary'), () => this._run('set_cover', { book_id: book.id, kind: 'openlibrary' }));
         } else await this._run('set_cover', { book_id: book.id, kind: 'openlibrary' });
         return;
       case 'lend':
@@ -963,23 +963,41 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       this._toast(t('book.cover_too_big'));
       return;
     }
-    try {
-      const fileId = await this._api!.uploadCover(file);
-      await this._run('set_cover', { book_id: book.id, kind: 'custom', file_id: fileId }, t('book.cover_saved'));
-    } catch (err) {
-      this._toast(errorText(err));
-    }
+    // A new photo deletes the custom photo that the book has now. Ask before the upload starts.
+    this._askCover(book, async () => {
+      try {
+        const fileId = await this._api!.uploadCover(file);
+        await this._run('set_cover', { book_id: book.id, kind: 'custom', file_id: fileId }, t('book.cover_saved'));
+      } catch (err) {
+        this._toast(errorText(err));
+      }
+    });
+  }
+
+  /** Run *run*. If the book has a custom cover, which *run* deletes, ask first. */
+  private _askCover(book: Book, run: () => Promise<unknown> | void): void {
+    if (book.cover?.kind === 'custom') this._confirm(confirms.replaceCover(book, 'photo'), run);
+    else void run();
   }
 
   // ── Dialog submit ──────────────────────────────────────────────────────────
 
-  private async _submitDialog(form: HTMLFormElement): Promise<void> {
+  private async _submitDialog(form: HTMLFormElement, coverAsked = false): Promise<void> {
     const state = this._dialog;
     if (!state || state.busy) return;
     const data = new FormData(form);
     const str = (name: string) => String(data.get(name) ?? '').trim();
     const on = (name: string) => data.get(name) === 'on';
     const d = state.dialog;
+    if (d.kind === 'scan-title' && !coverAsked) {
+      // A new photo deletes the custom photo that the book has now. Ask before anything is saved.
+      const cover = data.get('cover');
+      const book = this._idx?.book.get(d.bookId);
+      if (book && cover instanceof File && cover.size > 0) {
+        this._askCover(book, () => this._submitDialog(form, true));
+        return;
+      }
+    }
     state.busy = true;
     state.error = '';
     this._showDialogStatus();

@@ -259,3 +259,71 @@ describe('replace a custom cover', () => {
     expect(fake.calls('set_cover')[0]).toMatchObject({ kind: 'openlibrary' });
   });
 });
+
+describe('replace a custom cover with a new photo', () => {
+  const photo = () => new File(['x'], 'new.jpg', { type: 'image/jpeg' });
+
+  /** A book page. *cover* is the cover that the book has before the new photo. */
+  async function open(cover) {
+    const state = fixture();
+    const book = Object.values(state.books)[0];
+    book.cover = cover;
+    const fake = await mount(`/books/${book.id}`, { state });
+    fake.hass.fetchWithAuth = vi.fn(async () => ({ ok: true, json: async () => ({ file_id: 'f1' }) }));
+    return { fake, book };
+  }
+
+  /** Choose *file* in the hidden cover input, as the file picker does. */
+  async function pick(file) {
+    const input = $('[data-k="cover-file"]');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    await flush();
+  }
+
+  it('asks before the upload starts, names the book and sends nothing on Cancel', async () => {
+    const { fake, book } = await open({ kind: 'custom', file: 'c.jpg' });
+    await pick(photo());
+    expect(ask()).toEqual({
+      title: 'Replace your cover?',
+      body: `Replace the cover that you added for "${book.title}" with the new photo? The library deletes your old image.\nYou cannot undo this.`,
+      ok: 'Change cover',
+    });
+    expect(el.shadowRoot.activeElement).toBe($('[data-k="confirm-cancel"]'));
+    expect(fake.hass.fetchWithAuth).not.toHaveBeenCalled();
+    $('[data-k="confirm-cancel"]').click();
+    await flush();
+    expect($('.hkl-confirm')).toBeNull();
+    expect(fake.hass.fetchWithAuth).not.toHaveBeenCalled();
+    expect(fake.calls('set_cover')).toEqual([]);
+  });
+
+  it('uploads and saves the photo after Change cover', async () => {
+    const { fake, book } = await open({ kind: 'custom', file: 'c.jpg' });
+    await pick(photo());
+    $('[data-k="confirm-ok"]').click();
+    await flush();
+    expect(fake.hass.fetchWithAuth).toHaveBeenCalledTimes(1);
+    expect(fake.calls('set_cover')).toEqual([{ type: 'home_keeper_library/set_cover', book_id: book.id, kind: 'custom', file_id: 'f1' }]);
+  });
+
+  it.each([
+    ['a book with no cover', null],
+    ['a catalog cover', { kind: 'openlibrary', cover_id: 7 }],
+  ])('does not ask for %s', async (_name, cover) => {
+    const { fake, book } = await open(cover);
+    await pick(photo());
+    expect($('.hkl-confirm')).toBeNull();
+    expect(fake.calls('set_cover')).toEqual([{ type: 'home_keeper_library/set_cover', book_id: book.id, kind: 'custom', file_id: 'f1' }]);
+  });
+
+  it('does not ask for a file that is too big, and says so', async () => {
+    const { fake } = await open({ kind: 'custom', file: 'c.jpg' });
+    const big = photo();
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
+    await pick(big);
+    expect($('.hkl-confirm')).toBeNull();
+    expect(fake.calls('set_cover')).toEqual([]);
+    expect(host.showToast).toHaveBeenCalled();
+  });
+});

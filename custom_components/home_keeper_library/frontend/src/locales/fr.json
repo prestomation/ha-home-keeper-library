@@ -130,6 +130,7 @@
   "confirm.cannot_undo": "Cette action est irréversible.",
   "confirm.copy": "Supprimer l’exemplaire {format} de « {title} » ? Le livre et son statut de lecture restent.",
   "confirm.cover": "Remplacer la couverture que vous avez ajoutée pour « {title} » par celle d’Open Library ? La bibliothèque supprime votre image.",
+  "confirm.cover_photo": "Remplacer la couverture que vous avez ajoutée pour « {title} » par la nouvelle photo ? La bibliothèque supprime votre ancienne image.",
   "confirm.cover_title": "Remplacer votre couverture ?",
   "confirm.delete_item": "Supprimer « {name} » ?",
   "confirm.goes_with": "Ces éléments partent avec lui :",

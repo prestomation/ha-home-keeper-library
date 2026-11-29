@@ -134,6 +134,7 @@
   "confirm.cannot_undo": "Tego nie można cofnąć.",
   "confirm.copy": "Usunąć egzemplarz „{title}” w formacie {format}? Książka i stan czytania zostaną.",
   "confirm.cover": "Zastąpić okładkę, którą dodano do „{title}”, okładką z Open Library? Biblioteka usuwa Twój obraz.",
+  "confirm.cover_photo": "Zastąpić okładkę, którą dodano do „{title}”, nowym zdjęciem? Biblioteka usuwa Twój stary obraz.",
   "confirm.cover_title": "Zastąpić Twoją okładkę?",
   "confirm.delete_item": "Usunąć „{name}”?",
   "confirm.goes_with": "Razem z tym zostaną usunięte:",

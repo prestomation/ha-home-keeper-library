@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Dit kan niet ongedaan worden gemaakt.",
   "confirm.copy": "Het exemplaar van ‘{title}’ in de vorm {format} verwijderen? Het boek en de leesstatus blijven.",
   "confirm.cover": "Het omslag dat je voor ‘{title}’ hebt toegevoegd vervangen door het omslag van Open Library? De bibliotheek verwijdert je afbeelding.",
+  "confirm.cover_photo": "Het omslag dat je voor ‘{title}’ hebt toegevoegd vervangen door de nieuwe foto? De bibliotheek verwijdert je oude afbeelding.",
   "confirm.cover_title": "Je omslag vervangen?",
   "confirm.delete_item": "‘{name}’ verwijderen?",
   "confirm.goes_with": "Deze gaan mee:",

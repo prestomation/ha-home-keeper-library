@@ -16,11 +16,18 @@ export const DESTRUCTIVE_COMMAND = /^(delete|remove|disconnect|clear|reset|purge
 /** Destructive by effect, not by name. Each is checked as a call. */
 export const EXTRA_NAMES = ['_removeMiss', '_runImport', 'importCsv'];
 
+/**
+ * A command that deletes data only with some arguments. `set_cover` with a custom file
+ * deletes the custom file that the book had. With the catalog kind it deletes nothing
+ * that the user cannot bring back, so it needs no guard.
+ */
+export const CONDITIONAL_COMMANDS = { set_cover: /\bkind\s*:\s*(['"`])custom\1/ };
+
 /** Files that only declare types, and the file that defines the commands. */
 export const SKIP = ['api.ts', 'types.ts', 'tab-types.ts', 'global.d.ts'];
 
 /** The calls whose arguments run only after a "yes". */
-export const GUARDS = ['_confirm', 'mountConfirm'];
+export const GUARDS = ['_confirm', 'mountConfirm', '_askCover'];
 
 const KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'function', 'return', 'new']);
 
@@ -147,6 +154,14 @@ export function guardRanges(code) {
 /** Whether a function of this name is destructive by effect. */
 export const isDestructiveFunction = (name) => EXTRA_NAMES.includes(name);
 
+/** Whether the call that has the string at *at* as its first argument matches *pattern*. */
+function conditionHolds(source, code, at, pattern) {
+  const open = code.slice(0, at).search(/\(\s*$/);
+  if (open < 0) return false;
+  const close = matching(code, open);
+  return close > open && pattern.test(source.slice(at, close));
+}
+
 /** Every place in *source* that starts a destructive command: `{ at, what }`. */
 export function findings(source, code) {
   const out = [];
@@ -156,6 +171,9 @@ export function findings(source, code) {
   while ((m = lit.exec(source))) {
     if (code[m.index] !== m[1]) continue;
     if (DESTRUCTIVE_COMMAND.test(m[2])) out.push({ at: m.index, what: m[2] });
+    else if (m[2] in CONDITIONAL_COMMANDS && conditionHolds(source, code, m.index, CONDITIONAL_COMMANDS[m[2]])) {
+      out.push({ at: m.index, what: `${m[2]} (custom file)` });
+    }
   }
   // A call of a function that is destructive by effect.
   for (const name of EXTRA_NAMES) {

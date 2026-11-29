@@ -69,7 +69,8 @@ How the dialog works is in [confirm-dialog](../../docs/design/confirm-dialog.md)
 - **Cancel has the focus.** Escape, a tap outside and Cancel close it, and Tab stays inside.
   Do not build a second confirm dialog, and do not add a dialog kind for it.
 - **Do not ask before an action that the user can reverse or that is frequent.** A reading
-  status change, a loan return, a move, a pick of a new cover and an edit form ask nothing.
+  status change, a loan return, a move and an edit form ask nothing. A new cover asks only
+  when it deletes a custom photo: use `_askCover` for it, never a direct `set_cover`.
 - A new command that deletes data fails `destructive-scan-parity.test.js` until it runs inside
   `_confirm`. Add an allowlist entry only with a written reason.
 - Each new confirm needs a vitest in `tab-confirm.test.js` and an e2e spec at desktop and

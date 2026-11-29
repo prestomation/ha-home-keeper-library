@@ -700,6 +700,68 @@ describe('scan with no match', () => {
     expect(fake.calls('scan_isbn')).toHaveLength(2);
   });
 
+  describe('a photo on the title sheet', () => {
+    const photo = new File(['x'], 'new.jpg', { type: 'image/jpeg' });
+    const RealFormData = globalThis.FormData;
+
+    beforeEach(() => {
+      // jsdom cannot fill a file input, so the form of the sheet gets the photo here.
+      globalThis.FormData = class extends RealFormData {
+        constructor(form) {
+          super(form);
+          if (form?.querySelector?.('[name="cover"]')) this.set('cover', photo);
+        }
+      };
+    });
+    afterEach(() => {
+      globalThis.FormData = RealFormData;
+    });
+
+    async function open(cover) {
+      const state = fixture();
+      const miss = missing(state, '9781402894626', 'new');
+      miss.book.cover = cover;
+      const fake = await mount(`/scan;shelf=${state.shelves[0].id};step=camera`, { state, replies: { scan_isbn: miss.reply } });
+      fake.hass.fetchWithAuth = vi.fn(async () => ({ ok: true, json: async () => ({ file_id: 'f1' }) }));
+      await scan(miss.book.isbn13);
+      await flush();
+      typeTitle('Field Notes on Moss');
+      sheet().querySelector('[data-k="d-submit"]').click();
+      await flush();
+      return fake;
+    }
+
+    it('asks first when the book has a custom cover, and saves nothing on Cancel', async () => {
+      const fake = await open({ kind: 'custom', file: 'c.jpg' });
+      expect($('.hkl-confirm h2').textContent).toBe('Replace your cover?');
+      expect($('[data-k="confirm-ok"]').textContent).toBe('Change cover');
+      expect(fake.calls('update_book')).toEqual([]);
+      expect(fake.hass.fetchWithAuth).not.toHaveBeenCalled();
+      $('[data-k="confirm-cancel"]').click();
+      await flush();
+      expect(sheet()).not.toBeNull();
+      expect(fake.calls('update_book')).toEqual([]);
+      expect(fake.calls('set_cover')).toEqual([]);
+    });
+
+    it('saves the title and the photo after Change cover', async () => {
+      const fake = await open({ kind: 'custom', file: 'c.jpg' });
+      $('[data-k="confirm-ok"]').click();
+      await flush();
+      expect(fake.calls('update_book')).toHaveLength(1);
+      expect(fake.calls('set_cover')).toEqual([{ type: 'home_keeper_library/set_cover', book_id: 'new', kind: 'custom', file_id: 'f1' }]);
+    });
+
+    it.each([
+      ['no cover', null],
+      ['a catalog cover', { kind: 'openlibrary', cover_id: 7 }],
+    ])('does not ask for %s', async (_name, cover) => {
+      const fake = await open(cover);
+      expect($('.hkl-confirm')).toBeNull();
+      expect(fake.calls('set_cover')).toHaveLength(1);
+    });
+  });
+
   it('shows the error of an empty title and keeps the sheet open', async () => {
     const state = fixture();
     const miss = missing(state, '9781402894626', 'new');

@@ -204,6 +204,7 @@ async function confirmShots(page: Page, width: 'desktop' | 'mobile'): Promise<vo
   await confirmShot(page, `confirm-book-${width}`, () => tab.locator('[data-k="delete-book"]').click());
   await confirmShot(page, `confirm-copy-${width}`, () => tab.locator('[data-act="delete-copy"]').first().click());
   await confirmShot(page, `confirm-cover-${width}`, () => tab.locator('[data-k="use-ol"]').click());
+  await confirmShot(page, `confirm-cover-photo-${width}`, () => tab.locator('[data-k="cover-file"]').setInputFiles(cover));
 
   tab = await openTab(page, '/shelves');
   await confirmShot(page, `confirm-shelf-${width}`, () => tab.locator('[data-act="delete-shelf"]').first().click());

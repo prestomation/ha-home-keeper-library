@@ -130,6 +130,7 @@
   "confirm.cannot_undo": "No es pot desfer.",
   "confirm.copy": "Vols suprimir l’exemplar en {format} de «{title}»? El llibre i l’estat de lectura es mantenen.",
   "confirm.cover": "Vols substituir la coberta que has afegit per a «{title}» per la d’Open Library? La biblioteca suprimeix la teva imatge.",
+  "confirm.cover_photo": "Vols substituir la coberta que has afegit per a «{title}» per la foto nova? La biblioteca suprimeix la teva imatge anterior.",
   "confirm.cover_title": "Vols substituir la teva coberta?",
   "confirm.delete_item": "Vols suprimir «{name}»?",
   "confirm.goes_with": "S’eliminen amb ell:",

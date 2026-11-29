@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Dette kan ikke angres.",
   "confirm.copy": "Slette {format}-eksemplaret av «{title}»? Boken og lesestatusen blir værende.",
   "confirm.cover": "Erstatte omslaget du la til for «{title}» med omslaget fra Open Library? Biblioteket sletter bildet ditt.",
+  "confirm.cover_photo": "Erstatte omslaget du la til for «{title}» med det nye bildet? Biblioteket sletter det gamle bildet ditt.",
   "confirm.cover_title": "Erstatte omslaget ditt?",
   "confirm.delete_item": "Slette «{name}»?",
   "confirm.goes_with": "Disse følger med:",

@@ -100,10 +100,18 @@ describe('confirm specs', () => {
   });
 
   it('says that a custom cover is deleted', () => {
-    expect(specs.replaceCover(book('b1'))).toEqual({
+    expect(specs.replaceCover(book('b1'), 'openlibrary')).toEqual({
       title: 'Replace your cover?',
       body: `Replace the cover that you added for "Dune" with the Open Library cover? The library deletes your image.\n${U}`,
       confirmLabel: 'Use Open Library cover',
+    });
+  });
+
+  it('says that a new photo deletes the old custom cover', () => {
+    expect(specs.replaceCover(book('b1'), 'photo')).toEqual({
+      title: 'Replace your cover?',
+      body: `Replace the cover that you added for "Dune" with the new photo? The library deletes your old image.\n${U}`,
+      confirmLabel: 'Change cover',
     });
   });
 
