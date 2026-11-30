@@ -130,6 +130,7 @@
   "confirm.cannot_undo": "Isso não pode ser desfeito.",
   "confirm.copy": "Excluir o exemplar em {format} de “{title}”? O livro e o status de leitura continuam.",
   "confirm.cover": "Substituir a capa que você adicionou para “{title}” pela capa da Open Library? A biblioteca exclui a sua imagem.",
+  "confirm.cover_photo": "Substituir a capa que você adicionou para “{title}” pela nova foto? A biblioteca exclui a sua imagem antiga.",
   "confirm.cover_title": "Substituir a sua capa?",
   "confirm.delete_item": "Excluir “{name}”?",
   "confirm.goes_with": "Estes vão junto:",

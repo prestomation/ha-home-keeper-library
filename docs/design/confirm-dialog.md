@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/confirm-dialog.ts
   - custom_components/home_keeper_library/frontend/src/confirm-specs.ts
 related: [frontend-tab-card, home-keeper-dependency]
-source_hash: 136c5a5509ea
+source_hash: 2a45717c8b9c
 ---
 
 # Confirm before data loss
@@ -46,14 +46,17 @@ reuses the name of the action, such as **Delete book**.
 
 A command that deletes, removes, disconnects or replaces data runs inside `_confirm`. This
 covers a book, a copy, a loan, a room, a bookcase, a shelf, a wishlist entry, the Open
-Library connection, a scan with no match, a custom cover that the Open Library cover replaces,
-and the CSV import. A failed command shows a toast and the page stays as it was.
+Library connection, a scan with no match, a custom cover that the Open Library cover or a new
+photo replaces, and the CSV import. The new photo asks before the upload starts, from the cover
+button and from the title sheet of a scan. A first cover and a catalog cover ask nothing. A
+failed command shows a toast and the page stays as it was.
 
 `frontend/test/destructive-scan-parity.test.js` reads `src/*.ts` as text. It finds each command
 string that starts with `delete_`, `remove_`, `disconnect_`, `import_`, `clear_`, `reset_`, `purge_`
 or `restore_`, and each call of `importCsv`. It requires the command to be inside `_confirm`
-or `mountConfirm`. An allowlist entry needs a written reason, and a stale entry fails. A second
-test keeps the websocket command names inside `api.ts`.
+or `mountConfirm`. It also finds `set_cover` with a custom file, which `_askCover` guards. An
+allowlist entry needs a written reason, and a stale entry fails. A second test keeps the
+websocket command names inside `api.ts`.
 
 ## Trade-offs
 

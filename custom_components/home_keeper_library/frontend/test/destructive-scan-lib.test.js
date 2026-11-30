@@ -73,3 +73,31 @@ describe('helpers', () => {
     expect(guardRanges(code)).toHaveLength(1);
   });
 });
+
+describe('scan of set_cover', () => {
+  it('flags a custom cover that is saved at once, in a call or in api.call', () => {
+    const a = run("class T { _x() { this._run('set_cover', { book_id: b, kind: 'custom', file_id: f }); } }");
+    expect(a.violations.map((v) => [v.where, v.what])).toEqual([['_x', 'set_cover (custom file)']]);
+    const b = run('function f() { return api.call("set_cover", { kind: "custom" }); }');
+    expect(b.violations).toHaveLength(1);
+  });
+
+  it('passes the catalog cover, which the user can bring back', () => {
+    expect(run("class T { _x() { this._run('set_cover', { book_id: b, kind: 'openlibrary' }); } }").violations).toEqual([]);
+  });
+
+  it('passes a custom cover inside _askCover or _confirm', () => {
+    expect(run("class T { _x() { this._askCover(b, () => this._run('set_cover', { kind: 'custom' })); } }").violations).toEqual([]);
+    expect(run("class T { _x() { this._confirm(c, () => this._run('set_cover', { kind: 'custom' })); } }").violations).toEqual([]);
+  });
+
+  it('flags a custom cover that a later call in the same function saves unguarded', () => {
+    const src = "class T { _x() { this._askCover(b, () => 1); this._run('set_cover', { kind: 'custom' }); } }";
+    expect(run(src).violations).toHaveLength(1);
+  });
+
+  it('does not read the kind of a different call', () => {
+    const src = "class T { _x() { this._run('set_cover', { kind: 'openlibrary' }); this._run('other_cmd', { kind: 'custom' }); } }";
+    expect(run(src).violations).toEqual([]);
+  });
+});

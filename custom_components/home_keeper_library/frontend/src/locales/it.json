@@ -130,6 +130,7 @@
   "confirm.cannot_undo": "Non si può annullare.",
   "confirm.copy": "Eliminare la copia {format} di «{title}»? Il libro e il suo stato di lettura restano.",
   "confirm.cover": "Sostituire la copertina che hai aggiunto per «{title}» con quella di Open Library? La libreria elimina la tua immagine.",
+  "confirm.cover_photo": "Sostituire la copertina che hai aggiunto per «{title}» con la nuova foto? La libreria elimina la tua immagine precedente.",
   "confirm.cover_title": "Sostituire la tua copertina?",
   "confirm.delete_item": "Eliminare «{name}»?",
   "confirm.goes_with": "Insieme vengono eliminati:",

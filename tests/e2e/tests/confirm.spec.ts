@@ -12,6 +12,13 @@ import { adminState, bookByTitle, expect, libraryTab, openTab, test } from './he
  */
 const PREFIX = 'E2E confirm';
 const CSV = resolve(__dirname, '../seed/goodreads_sample.csv');
+const COVER = resolve(__dirname, '../seed/covers/13be6b0e5c354e1981a89fe2766196e0-552257a9.jpg');
+/** A 1 by 1 PNG, which is a different file from COVER. */
+const OTHER_COVER = {
+  name: 'other.png',
+  mimeType: 'image/png',
+  buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+};
 
 const scrim = (page: Page) => libraryTab(page).locator('.hkl-confirm-scrim');
 const cancel = (page: Page) => scrim(page).locator('[data-k="confirm-cancel"]');
@@ -154,6 +161,30 @@ test.describe('Every delete asks first', { tag: '@responsive' }, () => {
     await expect.poll(() => count('rooms', (r) => r.id === room.id)).toBe(0);
     // The copy keeps its book and has no shelf.
     expect(await count('copies', (c) => c.book_id === book.id && !c.shelf_id)).toBe(1);
+  });
+
+  test('a new photo asks first only when it replaces a photo that the user added', async ({ page }) => {
+    const book = await makeBook(`${PREFIX} cover`);
+    const tab = await openTab(page, `/books/${book.id}`);
+    const input = tab.locator('[data-k="cover-file"]');
+    const cover = async () => (await bookByTitle(`${PREFIX} cover`)).cover;
+
+    // A first photo asks nothing.
+    await input.setInputFiles(COVER);
+    await expect.poll(async () => (await cover())?.kind).toBe('custom');
+    await expect(scrim(page)).toHaveCount(0);
+    const first = (await cover()).file;
+
+    // A second photo asks, names the book, and Cancel, Escape and a tap outside keep the first.
+    await safeByDefault(page, () => input.setInputFiles(OTHER_COVER), async () => expect((await cover()).file).toBe(first));
+    await input.setInputFiles(OTHER_COVER);
+    await expect(scrim(page).locator('h2')).toHaveText('Replace your cover?');
+    await expect(scrim(page).locator('p')).toContainText(`"${PREFIX} cover"`);
+    await expect(scrim(page).locator('p')).toContainText('You cannot undo this.');
+    await expect(ok(page)).toHaveText('Change cover');
+    await ok(page).click();
+    await expect.poll(async () => (await cover()).file).not.toBe(first);
+    expect((await cover()).kind).toBe('custom');
   });
 
   test('removing a book from the wishlist asks first', async ({ page }) => {

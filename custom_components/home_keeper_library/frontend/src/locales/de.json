@@ -126,6 +126,7 @@
   "confirm.cannot_undo": "Das lässt sich nicht rückgängig machen.",
   "confirm.copy": "Das Exemplar „{title}“ im Format {format} löschen? Das Buch und sein Lesestatus bleiben.",
   "confirm.cover": "Das Cover, das du für „{title}“ hinzugefügt hast, durch das Cover von Open Library ersetzen? Die Bibliothek löscht dein Bild.",
+  "confirm.cover_photo": "Das Cover, das du für „{title}“ hinzugefügt hast, durch das neue Foto ersetzen? Die Bibliothek löscht dein altes Bild.",
   "confirm.cover_title": "Dein Cover ersetzen?",
   "confirm.delete_item": "„{name}“ löschen?",
   "confirm.goes_with": "Diese werden mit gelöscht:",

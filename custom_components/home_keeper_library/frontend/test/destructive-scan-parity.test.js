@@ -17,6 +17,9 @@ const ALLOW = {
   'tab.ts::_dryRun::importCsv':
     'The preview. It sends dry_run, so it writes nothing. The real import starts in ' +
     '_runImport, and its only caller is inside the Import confirmation.',
+  'tab.ts::_submitDialog::set_cover (custom file)':
+    'The title sheet of a scan. Its first lines send a sheet with a photo through _askCover, ' +
+    'which asks first if the book has a custom cover, and then call _submitDialog again.',
 };
 
 const SRC = resolve(__dirname, '../src');

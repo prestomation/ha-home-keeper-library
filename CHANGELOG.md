@@ -5,6 +5,13 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b2] - 2026-11-30
+
+### Fixed
+
+- **Cover confirmation.** A new photo now asks first before it deletes the cover that you added
+  for a book. Cancel keeps the old photo.
+
 ## [0.5.0b1] - 2026-11-24
 
 ### Changed

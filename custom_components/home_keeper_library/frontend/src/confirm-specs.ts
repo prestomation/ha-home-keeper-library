@@ -73,7 +73,15 @@ export function deleteShelf(idx: Index, shelf: Shelf): ConfirmContent {
   };
 }
 
-export function replaceCover(book: Book): ConfirmContent {
+/** The custom photo of *book* goes away. *by* is what replaces it: the catalog cover or a new photo. */
+export function replaceCover(book: Book, by: 'openlibrary' | 'photo'): ConfirmContent {
+  if (by === 'photo') {
+    return {
+      title: t('confirm.cover_title'),
+      body: lines(t('confirm.cover_photo', { title: book.title })),
+      confirmLabel: t('action.change_cover'),
+    };
+  }
   return {
     title: t('confirm.cover_title'),
     body: lines(t('confirm.cover', { title: book.title })),

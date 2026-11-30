@@ -134,6 +134,7 @@
   "confirm.cannot_undo": "Nelze to vrátit zpět.",
   "confirm.copy": "Smazat výtisk „{title}“ ve formátu {format}? Kniha a její stav čtení zůstanou.",
   "confirm.cover": "Nahradit obálku, kterou jste přidali ke knize „{title}“, obálkou z Open Library? Knihovna váš obrázek smaže.",
+  "confirm.cover_photo": "Nahradit obálku, kterou jste přidali ke knize „{title}“, novou fotkou? Knihovna vaši starou fotku smaže.",
   "confirm.cover_title": "Nahradit vaši obálku?",
   "confirm.delete_item": "Smazat „{name}“?",
   "confirm.goes_with": "Smaže se s ní:",
