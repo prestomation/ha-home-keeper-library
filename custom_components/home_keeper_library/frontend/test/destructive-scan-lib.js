@@ -19,7 +19,8 @@ export const EXTRA_NAMES = ['_removeMiss', '_runImport', 'importCsv'];
 /**
  * A command that deletes data only with some arguments. `set_cover` with a custom file
  * deletes the custom file that the book had. With the catalog kind it deletes nothing
- * that the user cannot bring back, so it needs no guard.
+ * that the user cannot bring back, so it needs no guard. The check reads the text of the
+ * call, so a `kind` that goes through a variable is not seen.
  */
 export const CONDITIONAL_COMMANDS = { set_cover: /\bkind\s*:\s*(['"`])custom\1/ };
 
