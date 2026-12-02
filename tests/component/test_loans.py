@@ -34,15 +34,14 @@ async def _copy(call) -> dict:
 async def test_lend_adds_a_home_keeper_task(hass, setup_entry, call) -> None:
     copy = await _copy(call)
     started = async_capture_events(hass, "home_keeper_library_loan_started")
-    reply = await call(
-        "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
-    )
+    due = _due(30)
+    reply = await call("lend_book", {"copy_id": copy["id"], "party": "Zed", "due": due})
     loan = reply["loan"]
     assert loan["direction"] == "out" and loan["hk_task_id"]
-    assert started[0].data["party"] == "Zed" and started[0].data["due"] == _due(30)
+    assert started[0].data["party"] == "Zed" and started[0].data["due"] == due
     add = _calls(hass, "add_task")[0]
     assert add["name"] == "Get Dune back from Zed"
-    assert add["recurrence_type"] == "one-off" and add["due"] == _due(30)
+    assert add["recurrence_type"] == "one-off" and add["due"] == due
     assert add["source"] == {"home_keeper_library": {"loan_id": loan["id"]}}
     assert add["managed_by"]["integration"] == "home_keeper_library"
     assert add["managed_by"]["config_entry_id"] == setup_entry.entry_id
@@ -64,12 +63,13 @@ async def test_no_task_without_a_due_date_or_add_task(hass, setup_entry, call) -
     copy = await _copy(call)
     loan = (await call("lend_book", {"copy_id": copy["id"], "party": "Zed"}))["loan"]
     assert loan["hk_task_id"] is None and _calls(hass, "add_task") == []
-    reply = await call("update_loan", {"loan_id": loan["id"], "due": _due(30)})
+    due_30, due_60 = _due(30), _due(60)
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": due_30})
     assert reply["loan"]["hk_task_id"]
-    reply = await call("update_loan", {"loan_id": loan["id"], "due": _due(60)})
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": due_60})
     assert _calls(hass, "update_task")[-1] == {
         "task_id": reply["loan"]["hk_task_id"],
-        "due": _due(60),
+        "due": due_60,
     }
     await call("return_loan", {"loan_id": loan["id"]})
     second = await _copy(call)
