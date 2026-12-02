@@ -4,11 +4,13 @@ from __future__ import annotations
 
 import io
 import shutil
+from datetime import timedelta
 from pathlib import Path
 
 import pytest
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
+from homeassistant.util import dt as dt_util
 from PIL import Image
 from pytest_homeassistant_custom_component.common import async_capture_events
 
@@ -18,6 +20,11 @@ from custom_components.home_keeper_library.const import PANEL_VERSION
 ALICE = "p_alice"
 BOB = "p_bob"
 BUNDLES = (".storage", "home_keeper_import_export")
+
+
+def _due(days: int) -> str:
+    """A due date `days` days from today. A fixed date fails when a day passes."""
+    return (dt_util.now().date() + timedelta(days=days)).isoformat()
 
 
 @pytest.fixture(autouse=True)
@@ -76,7 +83,7 @@ async def _library(hass, call, todo_list) -> dict:
     ]
     loan = (
         await call(
-            "lend_book", {"copy_id": copy["id"], "party": "Sam", "due": "2026-12-01"}
+            "lend_book", {"copy_id": copy["id"], "party": "Sam", "due": _due(30)}
         )
     )["loan"]
     await call(

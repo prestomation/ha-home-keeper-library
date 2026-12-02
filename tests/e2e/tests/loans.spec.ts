@@ -1,5 +1,5 @@
 import { library } from '../ha-ws';
-import { adminState, bookByTitle, expect, homeKeeperTasks, openTab, test } from './helpers';
+import { adminState, bookByTitle, dateInDays, expect, homeKeeperTasks, openTab, test } from './helpers';
 
 /**
  * Lend a book and see its task in the real Home Keeper. The loan is deleted after,
@@ -27,7 +27,7 @@ test.describe('Loans', { tag: '@responsive' }, () => {
     const dialog = tab.locator('.hkl-dialog');
     await expect(dialog.locator('h2')).toHaveText('Lend book');
     await dialog.locator('[name="party"]').fill(PARTY);
-    await dialog.locator('[name="due"]').fill('2026-12-01');
+    await dialog.locator('[name="due"]').fill(dateInDays(30));
     await expect(dialog.locator('[name="add_task"]')).toBeChecked();
     await dialog.locator('[data-k="d-submit"]').click();
     await expect(dialog).toHaveCount(0);
