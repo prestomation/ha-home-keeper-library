@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { library } from './ha-ws';
-import { adminState, bookByTitle, noServiceWorker, openCard, openTab, restoreReading } from './tests/helpers';
+import { adminState, bookByTitle, dateInDays, noServiceWorker, openCard, openTab, restoreReading } from './tests/helpers';
 import { DESKTOP } from './viewports';
 
 const OUT = process.env.VIDEO_DIR || '/tmp/home-keeper-library-video';
@@ -150,7 +150,7 @@ test('record the Library walkthrough', async ({ browser }) => {
     await tab.locator('[data-k="lend"]').click();
     const dialog = tab.locator('.hkl-dialog');
     await dialog.locator('[name="party"]').pressSequentially(PARTY, { delay: 90 });
-    await dialog.locator('[name="due"]').fill('2026-12-01');
+    await dialog.locator('[name="due"]').fill(dateInDays(30));
     await beat(page);
     await dialog.locator('[data-k="d-submit"]').click();
     await expect(tab.locator('a.hkl-task')).toBeVisible({ timeout: 30_000 });

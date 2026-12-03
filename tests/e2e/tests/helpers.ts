@@ -63,6 +63,18 @@ export async function bookByTitle(title: string): Promise<Record<string, any>> {
   return book;
 }
 
+/**
+ * A date `days` days from now, as `YYYY-MM-DD`. A test never types a fixed date for a
+ * due date: the library refuses a due date before today, so a fixed date fails when a
+ * day passes. 30 days is far enough to hide any time-zone gap with Home Assistant.
+ */
+export function dateInDays(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** The whole `get_state` reply as Alex. */
 export function adminState(): Promise<Record<string, any>> {
   return library('get_state');

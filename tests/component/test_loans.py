@@ -13,6 +13,11 @@ from pytest_homeassistant_custom_component.common import (
 BOB = "p_bob"
 
 
+def _due(days: int) -> str:
+    """A due date `days` days from today. A fixed date fails when a day passes."""
+    return (dt_util.now().date() + timedelta(days=days)).isoformat()
+
+
 def _fake(hass) -> dict:
     return hass.data["home_keeper_fake"]
 
@@ -29,15 +34,14 @@ async def _copy(call) -> dict:
 async def test_lend_adds_a_home_keeper_task(hass, setup_entry, call) -> None:
     copy = await _copy(call)
     started = async_capture_events(hass, "home_keeper_library_loan_started")
-    reply = await call(
-        "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": "2026-12-01"}
-    )
+    due = _due(30)
+    reply = await call("lend_book", {"copy_id": copy["id"], "party": "Zed", "due": due})
     loan = reply["loan"]
     assert loan["direction"] == "out" and loan["hk_task_id"]
-    assert started[0].data["party"] == "Zed" and started[0].data["due"] == "2026-12-01"
+    assert started[0].data["party"] == "Zed" and started[0].data["due"] == due
     add = _calls(hass, "add_task")[0]
     assert add["name"] == "Get Dune back from Zed"
-    assert add["recurrence_type"] == "one-off" and add["due"] == "2026-12-01"
+    assert add["recurrence_type"] == "one-off" and add["due"] == due
     assert add["source"] == {"home_keeper_library": {"loan_id": loan["id"]}}
     assert add["managed_by"]["integration"] == "home_keeper_library"
     assert add["managed_by"]["config_entry_id"] == setup_entry.entry_id
@@ -59,12 +63,13 @@ async def test_no_task_without_a_due_date_or_add_task(hass, setup_entry, call) -
     copy = await _copy(call)
     loan = (await call("lend_book", {"copy_id": copy["id"], "party": "Zed"}))["loan"]
     assert loan["hk_task_id"] is None and _calls(hass, "add_task") == []
-    reply = await call("update_loan", {"loan_id": loan["id"], "due": "2026-12-01"})
+    due_30, due_60 = _due(30), _due(60)
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": due_30})
     assert reply["loan"]["hk_task_id"]
-    reply = await call("update_loan", {"loan_id": loan["id"], "due": "2026-12-24"})
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": due_60})
     assert _calls(hass, "update_task")[-1] == {
         "task_id": reply["loan"]["hk_task_id"],
-        "due": "2026-12-24",
+        "due": due_60,
     }
     await call("return_loan", {"loan_id": loan["id"]})
     second = await _copy(call)
@@ -73,7 +78,7 @@ async def test_no_task_without_a_due_date_or_add_task(hass, setup_entry, call) -
         {
             "copy_id": second["id"],
             "party": "Al",
-            "due": "2026-12-01",
+            "due": _due(30),
             "add_task": False,
         },
     )
@@ -86,7 +91,7 @@ async def test_completion_in_home_keeper_returns_the_loan(
     copy = await _copy(call)
     loan = (
         await call(
-            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": "2026-12-01"}
+            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
         )
     )["loan"]
     await hass.services.async_call(
@@ -104,7 +109,7 @@ async def test_delete_in_home_keeper_and_in_the_library(
     copy = await _copy(call)
     loan = (
         await call(
-            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": "2026-12-01"}
+            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
         )
     )["loan"]
     await hass.services.async_call(
@@ -118,7 +123,7 @@ async def test_delete_in_home_keeper_and_in_the_library(
     second = await _copy(call)
     other = (
         await call(
-            "lend_book", {"copy_id": second["id"], "party": "Al", "due": "2026-12-01"}
+            "lend_book", {"copy_id": second["id"], "party": "Al", "due": _due(30)}
         )
     )["loan"]
     await call("delete_loan", {"loan_id": other["id"]})
@@ -152,7 +157,7 @@ async def test_reconcile_at_setup(hass, setup_entry, call) -> None:
     copy = await _copy(call)
     loan = (
         await call(
-            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": "2026-12-01"}
+            "lend_book", {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
         )
     )["loan"]
     # A task with our source but no loan is deleted. A completed task returns
@@ -210,13 +215,13 @@ async def test_home_keeper_removed_and_back(hass, setup_entry, call, hk_entry) -
     first = await _copy(call)
     kept = (
         await call(
-            "lend_book", {"copy_id": first["id"], "party": "Zed", "due": "2026-12-01"}
+            "lend_book", {"copy_id": first["id"], "party": "Zed", "due": _due(30)}
         )
     )["loan"]
     second = await _copy(call)
     lost = (
         await call(
-            "lend_book", {"copy_id": second["id"], "party": "Al", "due": "2026-12-02"}
+            "lend_book", {"copy_id": second["id"], "party": "Al", "due": _due(31)}
         )
     )["loan"]
     assert await hass.config_entries.async_remove(hk_entry.entry_id)
