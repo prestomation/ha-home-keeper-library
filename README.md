@@ -7,13 +7,13 @@
 | custom\_components/home\_keeper\_library/\_\_init\_\_.py            |       81 |        0 |        6 |        1 |     99% | 127-\>132 |
 | custom\_components/home\_keeper\_library/api\_surface.py            |       91 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/backend\_i18n.py           |       58 |        3 |       12 |        1 |     94% | 65-66, 88 |
-| custom\_components/home\_keeper\_library/book\_lookup.py            |      110 |        9 |       28 |        7 |     88% |56, 61, 89, 92-\>exit, 113, 130-\>exit, 140, 147-148, 152, 165 |
+| custom\_components/home\_keeper\_library/book\_lookup.py            |      110 |       10 |       28 |        7 |     88% |56, 61, 89, 92-\>exit, 113, 130-\>exit, 140, 147-148, 151-152, 165 |
 | custom\_components/home\_keeper\_library/card.py                    |       79 |       19 |       28 |        6 |     73% |59, 80-82, 84-85, 89, 102, 115, 122-133, 137, 157-158 |
 | custom\_components/home\_keeper\_library/card\_resource.py          |       29 |        0 |        2 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/config\_flow.py            |       72 |        1 |       14 |        1 |     98% |       125 |
 | custom\_components/home\_keeper\_library/const.py                   |       87 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/coordinator.py             |       62 |        0 |       10 |        1 |     99% | 115-\>113 |
-| custom\_components/home\_keeper\_library/covers.py                  |      236 |       22 |       72 |       11 |     89% |89, 99, 109, 142, 157-159, 171-\>exit, 192, 208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
+| custom\_components/home\_keeper\_library/covers.py                  |      236 |       23 |       72 |       11 |     89% |89, 99, 109, 142, 157-159, 171-\>exit, 192, 207-208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
 | custom\_components/home\_keeper\_library/csv\_io.py                 |      415 |        2 |      140 |        1 |     99% |  296, 491 |
 | custom\_components/home\_keeper\_library/diagnostics.py             |       11 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/entity.py                  |       50 |        1 |        8 |        1 |     97% |        62 |
@@ -38,7 +38,7 @@
 | custom\_components/home\_keeper\_library/websocket\_api.py          |       79 |        6 |       12 |        2 |     91% |101-108, 124-125, 153-154 |
 | custom\_components/home\_keeper\_library/wishlist.py                |      117 |        0 |       44 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/wishlist\_sync.py          |      105 |        7 |       28 |        3 |     92% |73-\>exit, 93-\>exit, 99, 109-111, 129-131 |
-| **TOTAL**                                                           | **5191** |  **167** | **1674** |  **114** | **96%** |           |
+| **TOTAL**                                                           | **5191** |  **169** | **1674** |  **114** | **96%** |           |
 
 
 ## Setup coverage badge
