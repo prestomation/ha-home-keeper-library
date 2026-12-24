@@ -69,6 +69,9 @@ that the release names, and closes it on a stable release (`ci/release-issues.py
 **Nightly, gating nothing:** `ha-beta.yml` runs the Docker and browser tiers against the
 Home Assistant beta and type-checks against a pre-release, then files and closes 1 reusable issue.
 
+**Weekly, gating nothing:** `integration.yml` and `e2e.yml` run against Home Keeper `main`, so a
+breaking change in Home Keeper shows before the pinned tag moves.
+
 **In review:** the PR body (`.github/pull_request_template.md`) has these parts.
 
 - A desktop screenshot and a phone screenshot of each changed UI surface.

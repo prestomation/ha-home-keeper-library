@@ -1,5 +1,5 @@
 import { library } from '../ha-ws';
-import { adminState, bookByTitle, dateInDays, expect, homeKeeperTasks, openTab, test } from './helpers';
+import { adminState, bookByTitle, dateInDays, expect, homeKeeperTasks, openTab, tabUrl, test } from './helpers';
 
 /**
  * Lend a book and see its task in the real Home Keeper. The loan is deleted after,
@@ -58,7 +58,7 @@ test.describe('Loans', { tag: '@responsive' }, () => {
     const out = state.loans.filter((l: { direction: string; returned: string | null }) => l.direction === 'out' && !l.returned);
     await expect(tab.locator('.hkl-listrow')).toHaveCount(out.length);
     await tab.locator('[data-k="lt-in"]').click();
-    await expect(page).toHaveURL(/\/loans;tab=in$/);
+    await expect(page).toHaveURL(tabUrl('/loans;tab=in'));
     await expect(tab.locator('.hkl-listrow').filter({ hasText: 'Spinning Silver' })).toContainText('Seattle Public Library · Alex · Paperback · Reading');
   });
 });

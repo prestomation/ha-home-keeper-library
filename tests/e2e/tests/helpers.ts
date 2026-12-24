@@ -30,6 +30,12 @@ export { expect };
 /** The panel URL of the Library tab in Home Keeper. */
 export const TAB_URL = '/home-keeper/library';
 
+/** Match a URL that ends with *path* of the tab. Home Keeper 0.37.0 and later encode each
+ *  segment of the path 1 more time. */
+export function tabUrl(path: string): (url: URL) => boolean {
+  return ({ pathname }) => pathname.endsWith(path) || decodeURIComponent(pathname).endsWith(path);
+}
+
 /** The seeded dashboard with the card (tests/integration/ha_config). */
 export const DASHBOARD_URL = '/home-keeper-library-e2e/library';
 

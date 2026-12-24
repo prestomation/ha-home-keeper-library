@@ -1,7 +1,7 @@
 import { library } from '../ha-ws';
 import type { Locator, Page } from '@playwright/test';
 import { resolve } from 'node:path';
-import { adminState, bookByTitle, expect, fakeCamera, openTab, test } from './helpers';
+import { adminState, bookByTitle, expect, fakeCamera, openTab, tabUrl, test } from './helpers';
 
 /**
  * The Scan flow with Enter ISBN, against the Open Library fixture server
@@ -42,7 +42,7 @@ test.describe('Scan', { tag: '@responsive' }, () => {
     await tab.locator('[data-k="m-manual"]').check();
     await expect(tab.locator('[data-k="m-manual"]')).toBeChecked();
     await tab.locator('[data-k="scan-start"]').click();
-    await expect(page).toHaveURL(/step=camera/);
+    await expect(page).toHaveURL(tabUrl(';step=camera'));
     await tab.locator('[data-k="isbn-input"]').fill('978-0-553-41860-6');
     await tab.locator('[data-k="isbn-add"]').click();
     const row = tab.locator('.hkl-result').filter({ hasText: NEW_TITLE });
@@ -322,7 +322,7 @@ test.describe('Scan camera recovery', { tag: '@responsive' }, () => {
     await fakeCamera(page);
     const tab = await openTab(page, '/scan;debug=1');
     await tab.locator('[data-k="scan-start"]').click();
-    await expect(page).toHaveURL(/step=camera;debug=1/);
+    await expect(page).toHaveURL(tabUrl(';step=camera;debug=1'));
     const debug = tab.locator('[data-k="cam-debug"]');
     await expect(debug).toContainText('video: paused=false');
     await expect(debug).toContainText('track: live');
@@ -341,7 +341,7 @@ test.describe('Scan on a page that is not HTTPS', { tag: '@responsive' }, () => 
     await tab.locator('[data-k="m-manual"]').check();
     await expect(tab.locator('[data-k="m-https"]')).toHaveCount(0);
     await tab.locator('[data-k="scan-start"]').click();
-    await expect(page).toHaveURL(/step=camera/);
+    await expect(page).toHaveURL(tabUrl(';step=camera'));
     await expect(tab.locator('[data-k="isbn-input"]')).toBeVisible();
   });
 });
