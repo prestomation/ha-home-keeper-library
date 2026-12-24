@@ -130,10 +130,12 @@ Run the cheapest tier first.
 
 ## The seeded fixture
 
-- The Docker and browser tiers seed 2 config entries in
-  `tests/integration/ha_config/.storage/core.config_entries`: Home Keeper and the library.
-  Both load at Home Assistant startup. That is what puts the card resource into the
-  served pages and the tab into the Home Keeper panel.
+- The Docker and browser tiers seed 3 config entries in
+  `tests/integration/ha_config/.storage/core.config_entries`: Home Keeper, the library and a
+  disabled Marketplace. The first 2 load at Home Assistant startup. That is what puts the
+  card resource into the served pages and the tab into the Home Keeper panel.
+- **Keep Marketplace off in the seed.** Its catalogs cause a long garbage collection in the
+  tests (`tests/unit/test_integration_fixture_clean.py`).
 - Home Assistant writes to that file at run time. After a local run, restore it with
   `git checkout`. Git ignores the rest of `.storage/`.
   `tests/unit/test_integration_fixture_clean.py` fails when a key that a run wrote
