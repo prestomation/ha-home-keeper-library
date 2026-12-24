@@ -61,9 +61,8 @@ def test_get_state_and_the_tab(ws):
     assert state["success"], state
     result = state["result"]
     assert result["me"]["is_admin"] is True and result["currency"] == "EUR"
-    has_tabs = (HOME_KEEPER / "home_keeper" / "panel_tabs.py").exists()
-    if not has_tabs:
-        pytest.skip("this Home Keeper has no panel_tabs module")
+    # Never a skip: a Home Keeper that drops the module takes the tab away.
+    assert (HOME_KEEPER / "home_keeper" / "panel_tabs.py").exists()
     assert result["home_keeper"] == {"tab": True}
     tabs = ws("home_keeper/get_panel_tabs")
     assert tabs["success"], tabs

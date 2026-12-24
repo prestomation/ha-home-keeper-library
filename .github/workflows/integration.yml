@@ -5,6 +5,11 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Home Keeper changes when this repository does not. Each week, and on a start by
+  # hand, this runs against Home Keeper main and not against the tag below.
+  schedule:
+    - cron: "37 4 * * 1"
+  workflow_dispatch:
 
 # A job that needs more asks for it in its own permissions block.
 permissions:
@@ -13,7 +18,7 @@ permissions:
 # The Home Keeper tag that ci/fetch-home-keeper.sh clones. The Library tab
 # needs the panel tab API, first in Home Keeper 0.30.0.
 env:
-  HOME_KEEPER_REF: v0.30.0
+  HOME_KEEPER_REF: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'main' || 'v0.30.0' }}
 
 jobs:
   integration:
@@ -24,7 +29,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ha: [stable, oldest]
+        # Home Keeper main does not support the oldest Home Assistant of the library.
+        ha: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["stable"]' || '["stable", "oldest"]') }}
     steps:
       - uses: actions/checkout@v7
 

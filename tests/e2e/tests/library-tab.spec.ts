@@ -1,4 +1,4 @@
-import { adminState, bookByTitle, expect, libraryTab, openTab, restoreReading, test, trackErrors } from './helpers';
+import { adminState, bookByTitle, expect, libraryTab, openTab, restoreReading, tabUrl, test, trackErrors } from './helpers';
 
 /**
  * The Library tab in the real Home Keeper panel: the tab bar, the book grid, the
@@ -32,7 +32,10 @@ test.describe('Library tab', { tag: '@responsive' }, () => {
   test('the search narrows the grid and goes into the URL', async ({ page }) => {
     const tab = await openTab(page);
     await tab.locator('[data-k="q"]').fill('le guin');
-    await expect(page).toHaveURL(/\/home-keeper\/library\/books;q=le%20guin$/);
+    await expect(page).toHaveURL(tabUrl('/books;q=le%20guin'));
+    // The URL is a link: a reload opens the same search.
+    await page.reload();
+    await expect(tab.locator('[data-k="q"]')).toHaveValue('le guin');
     const state = await adminState();
     const leGuin = state.books.filter((b: { owned: boolean; authors: string[] }) => b.owned && b.authors.includes('Ursula K. Le Guin'));
     await expect(tab.locator('.hkl-tile')).toHaveCount(leGuin.length);

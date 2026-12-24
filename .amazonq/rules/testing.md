@@ -43,7 +43,11 @@ Run the cheapest tier first.
 - **The Docker and browser tiers use the real Home Keeper.** `ci/fetch-home-keeper.sh`
   copies it from `HOME_KEEPER_SRC`, or clones `HOME_KEEPER_REF`, into the git-ignored
   `tests/integration/.home_keeper/`, and `docker-compose.yml` mounts it. A test of the tab
-  skips when that Home Keeper has no `panel_tabs.py`.
+  fails when that Home Keeper has no `panel_tabs.py`.
+- **`integration.yml` and `e2e.yml` run each Monday against Home Keeper `main`**, and on
+  **Run workflow**. A PR runs the pinned tag. A failure of the weekly run is a real
+  finding: fix the code or the test, and never skip the test. It runs on HA `stable` only,
+  because Home Keeper `main` does not support the oldest HA of the library.
 - A test that waits for the syncs uses
   `hass.async_block_till_done(wait_background_tasks=True)`. Keep each background task
   finite, or that call never returns.
