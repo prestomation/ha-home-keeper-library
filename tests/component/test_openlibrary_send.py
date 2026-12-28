@@ -7,10 +7,10 @@ from http.cookies import SimpleCookie
 from typing import Any
 
 import pytest
+from ha_harness import async_capture_events
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import ServiceValidationError
 from PIL import Image
-from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.home_keeper_library.const import (
     CONF_OPENLIBRARY_ACCESS,

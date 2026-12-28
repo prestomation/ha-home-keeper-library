@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import time
 
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.home_keeper_library.api_surface import SERVICE_NAMES
 from custom_components.home_keeper_library.const import DOMAIN, LANGUAGES
+from custom_components.home_keeper_library.covers import pending_dir
 from custom_components.home_keeper_library.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -20,6 +23,19 @@ TABS = "home_keeper_panel_tabs"
 async def test_setup_registers_every_service(hass, setup_entry) -> None:
     for service in SERVICE_NAMES:
         assert hass.services.has_service(DOMAIN, service), service
+
+
+async def test_setup_deletes_the_uploads_of_a_past_day(hass, setup_entry) -> None:
+    directory = pending_dir(hass)
+    directory.mkdir(parents=True, exist_ok=True)
+    old, new = directory / "old.jpg", directory / "new.jpg"
+    for path, hours in ((old, 25), (new, 23)):
+        path.write_bytes(b"x")
+        then = time.time() - hours * 3600
+        os.utime(path, (then, then))
+    assert await hass.config_entries.async_reload(setup_entry.entry_id)
+    assert not old.exists()
+    assert new.exists()
 
 
 async def test_tab_is_registered_with_home_keeper(hass, setup_entry) -> None:
@@ -93,7 +109,7 @@ def _issues(hass) -> set[str]:
 
 
 async def _library_entry(hass):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN, options={"currency": "EUR"})
     entry.add_to_hass(hass)
@@ -104,7 +120,7 @@ async def _library_entry(hass):
 
 async def test_repair_issue_cycle(hass, persons, monkeypatch) -> None:
     """No Home Keeper entry, then a loaded one, then an old one, then none."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     entry = await _library_entry(hass)
     link = entry.runtime_data.home_keeper
@@ -233,7 +249,7 @@ async def test_card_is_a_lovelace_resource_and_not_a_module(hass, setup_entry) -
     await hass.async_block_till_done()
     assert _card_resources(hass) == []
     # A new entry in the same run delivers the card again.
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     again = MockConfigEntry(domain=DOMAIN, data={}, options={}, unique_id=DOMAIN)
     again.add_to_hass(hass)
@@ -245,7 +261,7 @@ async def test_card_is_a_lovelace_resource_and_not_a_module(hass, setup_entry) -
 async def test_card_is_a_module_when_resources_are_yaml(
     hass, persons, hk_entry, monkeypatch
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     from custom_components.home_keeper_library import card
 
@@ -293,7 +309,7 @@ async def test_load_moves_the_old_open_library_keys(
     hass, hass_storage, persons, hk_entry, call
 ) -> None:
     """A store from 0.2.0 or 0.3.0b1 loads in the catalogs shape, and saves so."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     record = {"edition_key": "OL5M", "work_key": "OL9W", "cover_id": 7}
     old = {"title": "T", "authors": [], "needs_details": False, "lookup_tries": 0}

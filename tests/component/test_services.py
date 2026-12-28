@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from ha_harness import async_capture_events
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
-from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.home_keeper_library.api_surface import SERVICES
 

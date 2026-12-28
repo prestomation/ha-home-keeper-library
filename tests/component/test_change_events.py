@@ -7,7 +7,7 @@ that keeps the status, the settings of a person and the currency each fire a
 
 from __future__ import annotations
 
-from pytest_homeassistant_custom_component.common import async_capture_events
+from ha_harness import async_capture_events
 
 BOB = "p_bob"
 EVENT = "home_keeper_library_{}".format

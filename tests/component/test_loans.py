@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from datetime import timedelta
 
-from homeassistant.util import dt as dt_util
-from pytest_homeassistant_custom_component.common import (
+from ha_harness import (
     async_capture_events,
     async_fire_time_changed,
 )
+from homeassistant.util import dt as dt_util
 
 BOB = "p_bob"
 
@@ -209,8 +209,8 @@ async def test_overdue_fires_once(hass, setup_entry, call, freezer) -> None:
 
 async def test_home_keeper_removed_and_back(hass, setup_entry, call, hk_entry) -> None:
     """Home Keeper goes away and comes back: issue, tab, companion and tasks."""
+    from ha_harness import MockConfigEntry
     from homeassistant.helpers import issue_registry as ir
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
 
     first = await _copy(call)
     kept = (
