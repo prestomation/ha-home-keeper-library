@@ -35,6 +35,15 @@ BOB = "p_bob"
 CAROL = "p_carol"
 
 
+@pytest.fixture
+def hass_config_dir(hass_tmp_config_dir: str) -> str:
+    """Write the covers of a test to a temporary directory.
+
+    The default directory of the harness is ``tests/testing_config``.
+    """
+    return hass_tmp_config_dir
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations: Any) -> Any:
     """Load the custom integrations in each test."""
