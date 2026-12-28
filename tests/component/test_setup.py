@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import sys
+import time
 
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.home_keeper_library.api_surface import SERVICE_NAMES
 from custom_components.home_keeper_library.const import DOMAIN, LANGUAGES
+from custom_components.home_keeper_library.covers import pending_dir
 from custom_components.home_keeper_library.diagnostics import (
     async_get_config_entry_diagnostics,
 )
@@ -20,6 +23,19 @@ TABS = "home_keeper_panel_tabs"
 async def test_setup_registers_every_service(hass, setup_entry) -> None:
     for service in SERVICE_NAMES:
         assert hass.services.has_service(DOMAIN, service), service
+
+
+async def test_setup_deletes_the_uploads_of_a_past_day(hass, setup_entry) -> None:
+    directory = pending_dir(hass)
+    directory.mkdir(parents=True, exist_ok=True)
+    old, new = directory / "old.jpg", directory / "new.jpg"
+    for path, hours in ((old, 25), (new, 23)):
+        path.write_bytes(b"x")
+        then = time.time() - hours * 3600
+        os.utime(path, (then, then))
+    assert await hass.config_entries.async_reload(setup_entry.entry_id)
+    assert not old.exists()
+    assert new.exists()
 
 
 async def test_tab_is_registered_with_home_keeper(hass, setup_entry) -> None:
