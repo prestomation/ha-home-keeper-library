@@ -260,7 +260,7 @@ async def _todo_items(hass, entity: str) -> list[dict]:
 async def test_first_copy_of_a_wishlist_book_clears_the_wishlist(
     hass, setup_entry, call, todo_list, aioclient_mock
 ) -> None:
-    from pytest_homeassistant_custom_component.common import async_capture_events
+    from ha_harness import async_capture_events
 
     aioclient_mock.get("https://openlibrary.org/isbn/9780441478125.json", status=404)
 

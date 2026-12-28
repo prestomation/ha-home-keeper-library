@@ -23,13 +23,14 @@ Run the cheapest tier first.
 - The unit tier needs only `pip install pytest PyYAML hypothesis`. It tests the pure core,
   the CI scripts, the docs tool, the backend strings and translation parity. The ISBN and
   CSV tests are property-based round trips.
-- The component tier runs a real Home Assistant through
-  `pytest-homeassistant-custom-component`, with real registries and config entries and
-  mocked I/O. It covers the config flow, setup and unload, every service with an admin
-  and a non-admin user, the projections, the websocket commands, the entities, the cover
-  views, the Open Library client (`aioclient_mock`) and the loan tasks. It also needs
-  `home-assistant-frontend`, because the `frontend` dependency imports `hass_frontend` at
-  setup. Its runner sets `asyncio_mode=auto`.
+- The component tier runs a real Home Assistant through `pytest-homeassistant`
+  (`requirements-ha-test.txt`), with real registries and config entries and mocked I/O. The
+  oldest Home Assistant lane uses the community harness, so import its helpers from
+  `tests/component/ha_harness.py`. The tier covers the config flow, setup and unload, every
+  service with an admin and a non-admin user, the projections, the websocket commands, the
+  entities, the cover views, the Open Library client (`aioclient_mock`) and the loan tasks. It
+  also needs `home-assistant-frontend`, because the `frontend` dependency imports
+  `hass_frontend` at setup. Its runner sets `asyncio_mode=auto`.
 - `ci/setup-ci-deps.sh` installs everything into `.venv`. Run `source .venv/bin/activate`
   first.
 
@@ -79,10 +80,9 @@ Run the cheapest tier first.
 
 ### Tiers that must not share a pytest run
 
-- **Component and Docker.** `pytest-homeassistant-custom-component` pulls in
-  `pytest-socket`, which blocks the real network that the Docker tier needs. The
-  component step installs the harness. The integration step does not, and its runner
-  turns the socket plugins off.
+- **Component and Docker.** `pytest-homeassistant` pulls in `pytest-socket`, which blocks
+  the real network that the Docker tier needs. The component step installs the harness. The
+  integration step does not, and its runner turns the socket plugins off.
 - **Unit and component.** `tests/unit/conftest.py` installs stub parent packages for
   `custom_components.home_keeper_library`. In one pytest process, Home Assistant finds
   the stub and every component test fails with "No setup or config entry setup function

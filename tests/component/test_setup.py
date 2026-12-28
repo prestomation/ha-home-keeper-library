@@ -93,7 +93,7 @@ def _issues(hass) -> set[str]:
 
 
 async def _library_entry(hass):
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     entry = MockConfigEntry(domain=DOMAIN, options={"currency": "EUR"})
     entry.add_to_hass(hass)
@@ -104,7 +104,7 @@ async def _library_entry(hass):
 
 async def test_repair_issue_cycle(hass, persons, monkeypatch) -> None:
     """No Home Keeper entry, then a loaded one, then an old one, then none."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     entry = await _library_entry(hass)
     link = entry.runtime_data.home_keeper
@@ -233,7 +233,7 @@ async def test_card_is_a_lovelace_resource_and_not_a_module(hass, setup_entry) -
     await hass.async_block_till_done()
     assert _card_resources(hass) == []
     # A new entry in the same run delivers the card again.
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     again = MockConfigEntry(domain=DOMAIN, data={}, options={}, unique_id=DOMAIN)
     again.add_to_hass(hass)
@@ -245,7 +245,7 @@ async def test_card_is_a_lovelace_resource_and_not_a_module(hass, setup_entry) -
 async def test_card_is_a_module_when_resources_are_yaml(
     hass, persons, hk_entry, monkeypatch
 ) -> None:
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     from custom_components.home_keeper_library import card
 
@@ -293,7 +293,7 @@ async def test_load_moves_the_old_open_library_keys(
     hass, hass_storage, persons, hk_entry, call
 ) -> None:
     """A store from 0.2.0 or 0.3.0b1 loads in the catalogs shape, and saves so."""
-    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    from ha_harness import MockConfigEntry
 
     record = {"edition_key": "OL5M", "work_key": "OL9W", "cover_id": 7}
     old = {"title": "T", "authors": [], "needs_details": False, "lookup_tries": 0}

@@ -8,11 +8,11 @@ from datetime import timedelta
 from pathlib import Path
 
 import pytest
+from ha_harness import async_capture_events
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.util import dt as dt_util
 from PIL import Image
-from pytest_homeassistant_custom_component.common import async_capture_events
 
 from custom_components.home_keeper_library import models
 from custom_components.home_keeper_library.const import PANEL_VERSION
