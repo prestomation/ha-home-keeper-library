@@ -13,7 +13,7 @@
 | custom\_components/home\_keeper\_library/config\_flow.py            |       72 |        1 |       14 |        1 |     98% |       125 |
 | custom\_components/home\_keeper\_library/const.py                   |       87 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/coordinator.py             |       62 |        0 |       10 |        1 |     99% | 115-\>113 |
-| custom\_components/home\_keeper\_library/covers.py                  |      236 |       23 |       72 |       11 |     89% |89, 99, 109, 142, 157-159, 171-\>exit, 192, 207-208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
+| custom\_components/home\_keeper\_library/covers.py                  |      236 |       22 |       72 |       10 |     90% |89, 99, 109, 142, 158-159, 171-\>exit, 192, 207-208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
 | custom\_components/home\_keeper\_library/csv\_io.py                 |      415 |        2 |      140 |        1 |     99% |  296, 491 |
 | custom\_components/home\_keeper\_library/diagnostics.py             |       11 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/entity.py                  |       50 |        1 |        8 |        1 |     97% |        62 |
@@ -38,7 +38,7 @@
 | custom\_components/home\_keeper\_library/websocket\_api.py          |       79 |        6 |       12 |        2 |     91% |101-108, 124-125, 153-154 |
 | custom\_components/home\_keeper\_library/wishlist.py                |      117 |        0 |       44 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/wishlist\_sync.py          |      105 |        7 |       28 |        3 |     92% |73-\>exit, 93-\>exit, 99, 109-111, 129-131 |
-| **TOTAL**                                                           | **5191** |  **169** | **1674** |  **114** | **96%** |           |
+| **TOTAL**                                                           | **5191** |  **168** | **1674** |  **113** | **96%** |           |
 
 
 ## Setup coverage badge
