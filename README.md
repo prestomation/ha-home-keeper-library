@@ -41,11 +41,13 @@ To read list.
 ## Install
 
 1. Install and set up [Home Keeper](https://github.com/prestomation/ha-home-keeper#installation).
-2. In [HACS](https://hacs.xyz/), search for **Home Keeper Library**, or
-   [open it in HACS](https://my.home-assistant.io/redirect/hacs_repository/?owner=prestomation&repository=ha-home-keeper-library&category=integration).
-3. Download **Home Keeper Library** and restart Home Assistant.
+2. Go to **Settings → Marketplace** and search for **Home Keeper Library**, or
+   [open it in Marketplace](https://my.home-assistant.io/redirect/hacs_repository/?owner=prestomation&repository=ha-home-keeper-library&category=integration).
+3. Install **Home Keeper Library** and restart Home Assistant.
 4. Add the integration in **Settings → Devices & services → Add integration → Home
    Keeper Library**.
+
+With Home Assistant before 2026.11, use HACS: the same link opens it there.
 
 ## Documentation
 
