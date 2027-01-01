@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Integrating with Home Keeper Library | Home Keeper Library</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/developer/integrating"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-developer-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-developer-current"><meta data-rh="true" property="og:title" content="Integrating with Home Keeper Library | Home Keeper Library"><meta data-rh="true" name="description" content="Automations, scripts, voice assistants and other integrations use 3 stable surfaces:"><meta data-rh="true" property="og:description" content="Automations, scripts, voice assistants and other integrations use 3 stable surfaces:"><link data-rh="true" rel="icon" href="/ha-home-keeper-library/pr-preview/pr-101/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/developer/integrating"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/developer/integrating" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/developer/integrating" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Integrating","item":"https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-101/developer/integrating"}]}</script><link rel="stylesheet" href="/ha-home-keeper-library/pr-preview/pr-101/assets/css/styles.eef33b07.css">
-<script src="/ha-home-keeper-library/pr-preview/pr-101/assets/js/runtime~main.a4394235.js" defer="defer"></script>
+<script src="/ha-home-keeper-library/pr-preview/pr-101/assets/js/runtime~main.54152cfc.js" defer="defer"></script>
 <script src="/ha-home-keeper-library/pr-preview/pr-101/assets/js/main.71f504a3.js" defer="defer"></script>
 </head>
 <body>
@@ -172,11 +172,12 @@ name matches, <code>records</code> in the reply has the id of the library.</li>
 because each open tab and card then reads the library again.</p>
 <p><code>shelf_path</code> is optional. It is the page with your items of 1 shelf, and <code>{shelf_id}</code> is the place
 of the shelf id. The Library tab then shows your number as a link to that page. The path starts
-with 1 <code>/</code>.</p>
+with 1 <code>/</code> and has no <code>?</code>, <code>#</code> or <code>..</code>, because the Home Keeper panel opens only the path.</p>
 <p>To show the books on a shelf in your own user interface, read <code>books</code> of the shelf in
 <code>list_locations</code>. It is the number that the Library tab shows, and <code>copies</code> is the number of
-copies. Read it again after each <code>home_keeper_library_copy_*</code>, <code>_book_removed</code> and
-<code>_data_imported</code> event. The page <code>/home-keeper/library/books;shelf=&lt;shelf id&gt;</code> lists the books.</p>
+copies. Read it again after each <code>home_keeper_library_copy_*</code>, <code>_book_removed</code>,
+<code>_import_completed</code> and <code>_data_imported</code> event. The books of a shelf are on the page
+<code>/home-keeper/library/books;shelf=&lt;shelf id&gt;</code>.</p>
 <p><code>delete_shelf</code> fails with <code>shelf_has_other_items</code> unless the call has <code>force</code>.
 The key is <code>shelf_has_copies_and_items</code> if the shelf also has copies, and <code>shelf_items_unknown</code>
 if the <code>shelf_counts</code> of an integration raises an error. <code>list_locations</code> has the counts in
