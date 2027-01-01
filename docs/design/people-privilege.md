@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/people.py
   - custom_components/home_keeper_library/projections.py
 related: [events-api, entities, architecture]
-source_hash: 496683ae64cc
+source_hash: 5639011af307
 ---
 
 # People and privilege
@@ -78,7 +78,8 @@ each signed-in user, because covers are not private.
 export for a non-admin viewer. `export_data` is admin-only, so an admin reads it full.
 
 The viewer's own rows are full. Each book also gets `owned`, `copy_count` and
-`cover_url`. The sensors and the card use the count functions at the end of the module.
+`cover_url`. `shelf_users` of `get_state` holds only counts for each shelf, so each user
+reads it. The sensors and the card use the count functions at the end of the module.
 
 ### Entities
 

@@ -391,6 +391,23 @@ describe('shelves, loans, wishlist and settings', () => {
     expect(text()).toContain('No shelf: 2 copies');
   });
 
+  it('shows the items of another integration on a shelf, and counts them in the delete', async () => {
+    const state = fixture();
+    const named = Object.values(state.shelves).filter((s) => s.name === 'Shelf 2');
+    const counts = Object.fromEntries(named.map((s) => [s.id, 3]));
+    state.copies = [];
+    state.shelf_users = [{ domain: 'movies', name: '<b>Movies</b>', shelves: counts }];
+    await mount('/shelves', { state });
+    const [other, shelf] = $$('.hkl-shelf');
+    expect(shelf.querySelector('.hkl-shelf-label').textContent).toContain('<b>Movies</b>: 3');
+    expect(shelf.querySelector('.hkl-shelf-books').textContent).toBe('No books');
+    expect(other.querySelector('.hkl-shelf-label').textContent).not.toContain('Movies');
+    expect(other.querySelector('.hkl-shelf-books').textContent).toBe('Empty shelf');
+    $(`[data-k="ds-${shelf.dataset.shelf}"]`).click();
+    await flush();
+    expect($('[role="alertdialog"]').textContent).toContain('Items of <b>Movies</b> that then have no shelf: 3');
+  });
+
   it('adds a bookcase with shelves', async () => {
     const fake = await mount('/shelves', { replies: { add_bookcase: { id: 'newcase' } } });
     $('[data-act="add-bookcase"]').click();

@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Força",
-          "description": "Esborra també el contingut. Els exemplars queden sense prestatge."
+          "description": "Esborra també el contingut. Els exemplars i els elements d'altres integracions queden sense prestatge."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Força",
-          "description": "Esborra també el contingut. Els exemplars queden sense prestatge."
+          "description": "Esborra també el contingut. Els exemplars i els elements d'altres integracions queden sense prestatge."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Esborra un prestatge",
-      "description": "Esborra un prestatge. Un prestatge amb exemplars necessita force.",
+      "description": "Esborra un prestatge. Un prestatge amb exemplars o amb elements d'una altra integració necessita force.",
       "fields": {
         "shelf_id": {
           "name": "Prestatge",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Força",
-          "description": "Esborra també el contingut. Els exemplars queden sense prestatge."
+          "description": "Esborra també el contingut. Els exemplars i els elements d'altres integracions queden sense prestatge."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "El prestatge té {count} exemplars. Fes servir force per deixar-los sense prestatge."
+    },
+    "shelf_has_other_items": {
+      "message": "El prestatge té elements de {names}: {count}. Fes servir force per deixar-los sense prestatge."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "El prestatge té exemplars: {copies}. El prestatge té elements de {names}: {count}. Fes servir force per deixar-los sense prestatge."
+    },
+    "shelf_items_unknown": {
+      "message": "No se sap quants elements té el prestatge de {names}. Fes servir force per esborrar el prestatge."
     },
     "duplicate_isbn": {
       "message": "Un altre llibre té l'ISBN {isbn}."

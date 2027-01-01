@@ -7,7 +7,7 @@
  * The tour: open the Library tab in Home Keeper, browse the grid, search, open a
  * book, set the reading status, scan a book by ISBN into a shelf, give the title of a
  * scanned book that Open Library does not have, confirm the Open Library work of
- * another scanned title, lend a book with
+ * another scanned title, see the movies of another integration on a shelf, lend a book with
  * a Home Keeper task, see the loan, connect Open Library and send a book that it
  * does not have, and open the card on a dashboard. `BEAT` pauses
  * let each step read in the video. The tour puts the seed back at the end.
@@ -17,7 +17,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { resolve } from 'node:path';
 import { library } from './ha-ws';
-import { adminState, bookByTitle, dateInDays, noServiceWorker, openCard, openTab, restoreReading } from './tests/helpers';
+import { adminState, bookByTitle, dateInDays, noServiceWorker, openCard, openTab, restoreReading, setShelfItems } from './tests/helpers';
 import { DESKTOP } from './viewports';
 
 const OUT = process.env.VIDEO_DIR || '/tmp/home-keeper-library-video';
@@ -50,6 +50,7 @@ async function cleanUp(): Promise<void> {
     await library('delete_loan', { loan_id: loan.id });
   }
   await library('disconnect_catalog');
+  await setShelfItems({});
 }
 
 test('record the Library walkthrough', async ({ browser }) => {
@@ -137,6 +138,15 @@ test('record the Library walkthrough', async ({ browser }) => {
     await tab.locator('[data-k="scan-finish"]').click();
     await expect(tab.locator('.hkl-room h1')).toHaveText('Office');
     await beat(page, 2);
+
+    // The same shelf also holds the items of another integration. Its delete counts them.
+    await setShelfItems({ [shelf.id]: 12 });
+    await expect(tab.locator(`[data-shelf="${shelf.id}"] .hkl-shelf-label`)).toContainText('Home Keeper Movies: 12');
+    await beat(page, 2);
+    await tab.locator(`[data-k="ds-${shelf.id}"]`).click();
+    await expect(tab.getByRole('alertdialog')).toContainText('Home Keeper Movies');
+    await beat(page, 2);
+    await tab.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
 
     // 5. Lend a book. The loan has a due date, so Home Keeper gets a task.
     const lend = await bookByTitle(LEND_TITLE);

@@ -24,7 +24,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 
-from . import backend_i18n, card, covers, frontend_assets, home_keeper, websocket_api
+from . import (
+    backend_i18n,
+    card,
+    covers,
+    frontend_assets,
+    home_keeper,
+    shelf_users,
+    websocket_api,
+)
 from .api_surface import SERVICE_NAMES
 from .book_lookup import BookLookup
 from .const import DOMAIN, OVERDUE_CHECK_INTERVAL_S, PLATFORMS, SIGNAL_STORE_CHANGED
@@ -69,6 +77,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> b
         async_dispatcher_send(hass, SIGNAL_STORE_CHANGED, store.revision)
 
     entry.async_on_unload(store.async_add_listener(_send_changed))
+
+    # Another integration that keeps items on the shelves tells the open tabs
+    # through the same signal. The document does not change.
+    users = shelf_users.registry(hass)
+    users.on_change = _send_changed
+
+    @callback
+    def _stop_users() -> None:
+        users.on_change = None
+
+    entry.async_on_unload(_stop_users)
     entry.async_on_unload(entry.add_update_listener(_async_entry_updated))
 
     await frontend_assets.async_register(hass)
@@ -113,6 +132,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> b
         )
     )
     await covers.async_cleanup_pending(hass)
+    if users.rows():
+        # A count can change while the library reloads.
+        _send_changed()
     return True
 
 

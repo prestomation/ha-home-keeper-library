@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Force",
-          "description": "Also delete the contents. The copies move to no shelf."
+          "description": "Also delete the contents. The copies and the items of other integrations move to no shelf."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Force",
-          "description": "Also delete the contents. The copies move to no shelf."
+          "description": "Also delete the contents. The copies and the items of other integrations move to no shelf."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Delete shelf",
-      "description": "Delete a shelf. A shelf with copies needs force.",
+      "description": "Delete a shelf. A shelf with copies or with items of another integration needs force.",
       "fields": {
         "shelf_id": {
           "name": "Shelf",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Force",
-          "description": "Also delete the contents. The copies move to no shelf."
+          "description": "Also delete the contents. The copies and the items of other integrations move to no shelf."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "The shelf has {count} copies. Use force to move them to no shelf."
+    },
+    "shelf_has_other_items": {
+      "message": "The shelf has items of {names}: {count}. Use force to move them to no shelf."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "The shelf has copies: {copies}. The shelf has items of {names}: {count}. Use force to move them to no shelf."
+    },
+    "shelf_items_unknown": {
+      "message": "The number of items on the shelf is unknown for {names}. Use force to delete the shelf."
     },
     "duplicate_isbn": {
       "message": "Another book has the ISBN {isbn}."

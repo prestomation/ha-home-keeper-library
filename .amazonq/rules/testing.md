@@ -134,6 +134,8 @@ Run the cheapest tier first.
   `tests/integration/ha_config/.storage/core.config_entries`: Home Keeper, the library and a
   disabled Marketplace. The first 2 load at Home Assistant startup. That is what puts the
   card resource into the served pages and the tab into the Home Keeper panel.
+- The browser tier adds 2 entries from `tests/e2e/seed/config_entries.json`: a to-do list, and
+  `shelf_user_fixture`, an integration that keeps items on the shelves of the library.
 - **Keep Marketplace off in the seed.** Its catalogs cause a long garbage collection in the
   tests (`tests/unit/test_integration_fixture_clean.py`).
 - Home Assistant writes to that file at run time. After a local run, restore it with

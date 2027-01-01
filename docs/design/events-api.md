@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/websocket_api.py
   - custom_components/home_keeper_library/events.py
 related: [people-privilege, store-models, entities, architecture]
-source_hash: 7230d8b32e43
+source_hash: 8d3d85681708
 ---
 
 # Services, websocket commands, events and the API surface
@@ -58,7 +58,8 @@ caller asks for a response.
 that is not a read service:
 
 - `home_keeper_library/get_state` returns the projected document, the caller (`me`), the
-  currency, the tab state and the revision. An admin also gets `catalog_accounts`.
+  currency, the tab state, the revision and [`shelf_users`](shared-shelves.md). An admin
+  also gets `catalog_accounts`.
 - `home_keeper_library/subscribe` sends `{"type": "changed", "revision": n}` after each
   store change. The client then calls `get_state` again. The command listens to the
   dispatcher signal `const.SIGNAL_STORE_CHANGED`, so a subscription stays after a reload

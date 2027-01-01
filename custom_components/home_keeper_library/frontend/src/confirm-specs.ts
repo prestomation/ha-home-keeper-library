@@ -46,12 +46,21 @@ function copiesOn(idx: Index, shelfIds: string[]): number {
   return shelfIds.reduce((sum, id) => sum + (idx.copiesByShelf.get(id)?.length ?? 0), 0);
 }
 
+/** 1 line for each other integration with items, or with an unknown number of items, on *shelfIds*. */
+function othersOn(lib: Lib, shelfIds: string[]): string[] {
+  if (!shelfIds.length) return [];
+  return lib.shelfUsers
+    .map((u) => ({ name: u.name, n: u.failed ? t('confirm.n_unknown') : shelfIds.reduce((sum, id) => sum + (u.shelves[id] ?? 0), 0) }))
+    .filter((u) => u.n)
+    .map((u) => t('confirm.n_unshelved_other', u));
+}
+
 export function deleteRoom(lib: Lib, idx: Index, room: Room): ConfirmContent {
   const cases = lib.bookcases.filter((c) => c.room_id === room.id).map((c) => c.id);
   const shelves = lib.shelves.filter((s) => cases.includes(s.bookcase_id)).map((s) => s.id);
   return {
     title: t('confirm.delete_item', { name: room.name }),
-    body: lines(t('confirm.goes_with'), t('confirm.n_bookcases', { n: cases.length }), t('confirm.n_shelves', { n: shelves.length }), '', t('confirm.n_unshelved', { n: copiesOn(idx, shelves) })),
+    body: lines(t('confirm.goes_with'), t('confirm.n_bookcases', { n: cases.length }), t('confirm.n_shelves', { n: shelves.length }), '', t('confirm.n_unshelved', { n: copiesOn(idx, shelves) }), ...othersOn(lib, shelves)),
     confirmLabel: t('dialog.delete_room'),
   };
 }
@@ -60,15 +69,15 @@ export function deleteBookcase(lib: Lib, idx: Index, bookcase: Bookcase): Confir
   const shelves = lib.shelves.filter((s) => s.bookcase_id === bookcase.id).map((s) => s.id);
   return {
     title: t('confirm.delete_item', { name: bookcase.name }),
-    body: lines(t('confirm.goes_with'), t('confirm.n_shelves', { n: shelves.length }), '', t('confirm.n_unshelved', { n: copiesOn(idx, shelves) })),
+    body: lines(t('confirm.goes_with'), t('confirm.n_shelves', { n: shelves.length }), '', t('confirm.n_unshelved', { n: copiesOn(idx, shelves) }), ...othersOn(lib, shelves)),
     confirmLabel: t('dialog.delete_bookcase'),
   };
 }
 
-export function deleteShelf(idx: Index, shelf: Shelf): ConfirmContent {
+export function deleteShelf(lib: Lib, idx: Index, shelf: Shelf): ConfirmContent {
   return {
     title: t('confirm.delete_item', { name: shelf.name }),
-    body: lines(t('confirm.n_unshelved', { n: copiesOn(idx, [shelf.id]) })),
+    body: lines(t('confirm.n_unshelved', { n: copiesOn(idx, [shelf.id]) }), ...othersOn(lib, [shelf.id])),
     confirmLabel: t('dialog.delete_shelf'),
   };
 }

@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/store.py
   - custom_components/home_keeper_library/models.py
 related: [architecture, events-api, people-privilege, csv-import-export]
-source_hash: b5287eccc59b
+source_hash: d2d492716e5b
 ---
 
 # Store and models
@@ -85,7 +85,8 @@ listener. A listener that fails is logged and the others still run. The listener
   ISBN-13 that another book has, `LibraryStore.fill_book` keeps the ISBNs of the book.
 - **Locations.** A room with bookcases, a bookcase with shelves and a shelf with copies
   fail to delete with a localized error, unless `force: true`. With `force`, each child
-  is removed and each copy moves to no shelf.
+  is removed and each copy moves to no shelf. A shelf with items of another integration
+  also needs `force` ([shared-shelves](shared-shelves.md)).
 - **Book delete.** Deleting a book deletes its copies, reading rows and loans, and the
   cover file. Its wishlist to-do item goes to `todo_orphans`.
 - **Reading.** `set_reading` with status `none` removes the row. A borrowed book sets the

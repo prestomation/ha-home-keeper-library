@@ -33,12 +33,36 @@ const lib = {
     { id: 'l3', book_id: 'b2', party: 'Jo', returned: null },
   ],
   people: [],
+  shelfUsers: [],
 };
 const idx = buildIndex(lib);
 const book = (id) => lib.books.find((b) => b.id === id);
 const U = 'You cannot undo this.';
 
 describe('confirm specs', () => {
+  it('counts the items of another integration that lose their shelf', () => {
+    const shared = {
+      ...lib,
+      shelfUsers: [
+        { domain: 'a', name: 'My Movies', shelves: { s1: 2, s3: 4, s4: 8 } },
+        { domain: 'b', name: 'My Games', shelves: { s4: 1 } },
+      ],
+    };
+    const line = (n) => `Copies that then have no shelf: 2\nItems of My Movies that then have no shelf: ${n}\n${U}`;
+    expect(specs.deleteShelf(shared, idx, lib.shelves[0]).body).toBe(line(2));
+    expect(specs.deleteBookcase(shared, idx, lib.bookcases[0]).body).toContain(line(2));
+    expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).toContain('Items of My Movies that then have no shelf: 6\n');
+    expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).not.toContain('My Games');
+  });
+
+  it('says that the number of items of an integration is unknown', () => {
+    const shared = { ...lib, shelfUsers: [{ domain: 'a', name: 'My Movies', shelves: {}, failed: true }] };
+    const line = `Items of My Movies that then have no shelf: unknown\n${U}`;
+    expect(specs.deleteShelf(shared, idx, lib.shelves[0]).body).toContain(line);
+    expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).toContain(line);
+    expect(specs.deleteBookcase(shared, idx, { id: 'none', room_id: 'r1', name: 'Empty' }).body).not.toContain('My Movies');
+  });
+
   it('counts the copies, the loans of any state and the reading statuses of a book', () => {
     expect(specs.deleteBook(lib, idx, book('b1'))).toEqual({
       title: 'Delete "Dune"?',
@@ -83,12 +107,12 @@ describe('confirm specs', () => {
   });
 
   it('counts the copies on a shelf', () => {
-    expect(specs.deleteShelf(idx, lib.shelves[0])).toEqual({
+    expect(specs.deleteShelf(lib, idx, lib.shelves[0])).toEqual({
       title: 'Delete "Top"?',
       body: `Copies that then have no shelf: 2\n${U}`,
       confirmLabel: 'Delete shelf',
     });
-    expect(specs.deleteShelf(idx, lib.shelves[1]).body).toBe(`Copies that then have no shelf: 0\n${U}`);
+    expect(specs.deleteShelf(lib, idx, lib.shelves[1]).body).toBe(`Copies that then have no shelf: 0\n${U}`);
   });
 
   it('names the book of a wishlist entry', () => {

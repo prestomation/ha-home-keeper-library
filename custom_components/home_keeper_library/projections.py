@@ -198,8 +198,12 @@ def project_state(
     tab: bool,
     revision: int,
     catalog_accounts: dict[str, Any] | None = None,
+    shelf_users: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """The reply of ``home_keeper_library/get_state`` for the viewer.
+
+    ``shelf_users`` has the number of items that each other integration keeps on
+    each shelf (``shelf_users.ShelfUserRegistry.rows``).
 
     Only an admin gets ``catalog_accounts``: for each catalog, if an account is
     connected, and its user name. The keys of an account are never in the reply.
@@ -237,6 +241,7 @@ def project_state(
         "me": {"person_id": viewer, "name": viewer_name, "is_admin": is_admin},
         "currency": currency,
         "home_keeper": {"tab": tab},
+        "shelf_users": clone(shelf_users or []),
     }
     if is_admin:
         accounts = catalog_accounts or {}

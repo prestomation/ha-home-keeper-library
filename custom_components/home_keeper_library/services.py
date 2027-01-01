@@ -33,7 +33,15 @@ from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import entity_registry as er
 
-from . import csv_io, import_export, models, openlibrary, people, projections
+from . import (
+    csv_io,
+    import_export,
+    models,
+    openlibrary,
+    people,
+    projections,
+    shelf_users,
+)
 from . import openlibrary_contribute as contribute
 from .api_surface import SERVICES, ServiceSpec
 from .backend_i18n import resolve_exception
@@ -1178,6 +1186,7 @@ async def _list_locations(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     counts: dict[str | None, int] = {}
     for copy in state["copies"].values():
         counts[copy.get("shelf_id")] = counts.get(copy.get("shelf_id"), 0) + 1
+    others = shelf_users.registry(ctx.hass).rows()
     rooms = []
     for room in sorted(state["rooms"].values(), key=lambda r: (r["order"], r["name"])):
         bookcases = []
@@ -1186,7 +1195,11 @@ async def _list_locations(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
             key=lambda b: (b["order"], b["name"]),
         ):
             shelves = [
-                {**shelf, "copies": counts.get(shelf["id"], 0)}
+                {
+                    **shelf,
+                    "copies": counts.get(shelf["id"], 0),
+                    "other_items": shelf_users.on_shelf(others, shelf["id"]),
+                }
                 for shelf in sorted(
                     (
                         s

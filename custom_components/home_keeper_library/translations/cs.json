@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Vynutit",
-          "description": "Smazat i obsah. Výtisky zůstanou bez police."
+          "description": "Smazat i obsah. Výtisky a položky jiných integrací zůstanou bez police."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Vynutit",
-          "description": "Smazat i obsah. Výtisky zůstanou bez police."
+          "description": "Smazat i obsah. Výtisky a položky jiných integrací zůstanou bez police."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Smazat polici",
-      "description": "Smazat polici. Police s výtisky potřebuje force.",
+      "description": "Smazat polici. Police s výtisky nebo s položkami jiné integrace potřebuje force.",
       "fields": {
         "shelf_id": {
           "name": "Police",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Vynutit",
-          "description": "Smazat i obsah. Výtisky zůstanou bez police."
+          "description": "Smazat i obsah. Výtisky a položky jiných integrací zůstanou bez police."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Police má výtisky: {count}. Použijte force, chcete-li je nechat bez police."
+    },
+    "shelf_has_other_items": {
+      "message": "Police má položky z {names}: {count}. Použijte force, chcete-li je nechat bez police."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Police má výtisky: {copies}. Police má položky z {names}: {count}. Použijte force, chcete-li je nechat bez police."
+    },
+    "shelf_items_unknown": {
+      "message": "Počet položek z {names} na polici není znám. Chcete-li polici smazat, použijte force."
     },
     "duplicate_isbn": {
       "message": "Jiná kniha má ISBN {isbn}."

@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Wymuś",
-          "description": "Usuń też zawartość. Egzemplarze zostają bez półki."
+          "description": "Usuń też zawartość. Egzemplarze i elementy innych integracji zostają bez półki."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Wymuś",
-          "description": "Usuń też zawartość. Egzemplarze zostają bez półki."
+          "description": "Usuń też zawartość. Egzemplarze i elementy innych integracji zostają bez półki."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Usuń półkę",
-      "description": "Usuń półkę. Półka z egzemplarzami wymaga force.",
+      "description": "Usuń półkę. Półka z egzemplarzami lub z elementami innej integracji wymaga force.",
       "fields": {
         "shelf_id": {
           "name": "Półka",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Wymuś",
-          "description": "Usuń też zawartość. Egzemplarze zostają bez półki."
+          "description": "Usuń też zawartość. Egzemplarze i elementy innych integracji zostają bez półki."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Półka ma egzemplarze: {count}. Użyj force, aby zostawić je bez półki."
+    },
+    "shelf_has_other_items": {
+      "message": "Półka ma elementy z {names}: {count}. Użyj force, aby zostawić je bez półki."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Półka ma egzemplarze: {copies}. Półka ma elementy z {names}: {count}. Użyj force, aby zostawić je bez półki."
+    },
+    "shelf_items_unknown": {
+      "message": "Liczba elementów z {names} na półce jest nieznana. Użyj force, aby usunąć półkę."
     },
     "duplicate_isbn": {
       "message": "Inna książka ma ISBN {isbn}."

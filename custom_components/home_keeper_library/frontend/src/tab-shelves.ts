@@ -29,12 +29,15 @@ function shelfRow(ctx: ViewCtx, shelf: Shelf): string {
     )
     .join('');
   const id = escapeHTML(shelf.id);
+  const others = ctx.lib.shelfUsers.filter((u) => (u.shelves[shelf.id] ?? 0) > 0);
+  const empty = others.length ? t('shelves.no_books') : t('shelves.empty_shelf');
+  const otherCounts = others.map((u) => `<span class="hkl-muted">${escapeHTML(`${u.name}: ${u.shelves[shelf.id]}`)}</span>`).join('');
   return `<div class="hkl-shelf" data-shelf="${id}">
-    <div class="hkl-shelf-books">${drawn || `<span class="hkl-muted small">${escapeHTML(t('shelves.empty_shelf'))}</span>`}</div>
+    <div class="hkl-shelf-books">${drawn || `<span class="hkl-muted small">${escapeHTML(empty)}</span>`}</div>
     <div class="hkl-board"></div>
     <div class="hkl-shelf-label">
       <span class="hkl-shelf-name">${escapeHTML(shelf.name)}</span>
-      <span class="hkl-muted">${escapeHTML(tn('count.books', books.length))}</span>
+      <span class="hkl-muted">${escapeHTML(tn('count.books', books.length))}</span>${otherCounts}
       <span class="hkl-spacer"></span>
       <button class="hkl-link" data-act="nav" data-path="${escapeHTML(buildPath({ view: 'books', query: { shelf: shelf.id } }))}" data-k="sb-${id}">${escapeHTML(t('shelves.show_books'))}</button>
       <button class="hkl-link" data-act="nav" data-path="${escapeHTML(buildPath({ view: 'scan', query: { shelf: shelf.id } }))}" data-k="ss-${id}">${escapeHTML(t('action.scan'))}</button>

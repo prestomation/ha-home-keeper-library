@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Tvinga",
-          "description": "Ta också bort innehållet. Exemplaren hamnar utan hyllplan."
+          "description": "Ta också bort innehållet. Exemplaren och objekten från andra integrationer hamnar utan hyllplan."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Tvinga",
-          "description": "Ta också bort innehållet. Exemplaren hamnar utan hyllplan."
+          "description": "Ta också bort innehållet. Exemplaren och objekten från andra integrationer hamnar utan hyllplan."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Ta bort hyllplan",
-      "description": "Ta bort ett hyllplan. Ett hyllplan med exemplar behöver force.",
+      "description": "Ta bort ett hyllplan. Ett hyllplan med exemplar eller med objekt från en annan integration behöver force.",
       "fields": {
         "shelf_id": {
           "name": "Hyllplan",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Tvinga",
-          "description": "Ta också bort innehållet. Exemplaren hamnar utan hyllplan."
+          "description": "Ta också bort innehållet. Exemplaren och objekten från andra integrationer hamnar utan hyllplan."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Hyllplanet har {count} exemplar. Använd force för att flytta dem till inget hyllplan."
+    },
+    "shelf_has_other_items": {
+      "message": "Hyllplanet har {count} objekt från {names}. Använd force för att flytta dem till inget hyllplan."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Hyllplanet har {copies} exemplar. Hyllplanet har {count} objekt från {names}. Använd force för att flytta dem till inget hyllplan."
+    },
+    "shelf_items_unknown": {
+      "message": "Antalet objekt på hyllplanet är okänt för {names}. Använd force för att ta bort hyllplanet."
     },
     "duplicate_isbn": {
       "message": "En annan bok har ISBN {isbn}."

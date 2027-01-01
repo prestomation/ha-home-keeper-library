@@ -1,0 +1,10 @@
+{
+  "domain": "shelf_user_fixture",
+  "name": "Shelf user fixture",
+  "after_dependencies": ["home_keeper_library"],
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/prestomation/ha-home-keeper-library",
+  "iot_class": "calculated",
+  "version": "0.0.0"
+}

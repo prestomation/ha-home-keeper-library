@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Gennemtving",
-          "description": "Slet også indholdet. Eksemplarerne kommer på ingen hylde."
+          "description": "Slet også indholdet. Eksemplarerne og elementerne fra andre integrationer kommer på ingen hylde."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Gennemtving",
-          "description": "Slet også indholdet. Eksemplarerne kommer på ingen hylde."
+          "description": "Slet også indholdet. Eksemplarerne og elementerne fra andre integrationer kommer på ingen hylde."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Slet hylde",
-      "description": "Slet en hylde. En hylde med eksemplarer kræver force.",
+      "description": "Slet en hylde. En hylde med eksemplarer eller med elementer fra en anden integration kræver force.",
       "fields": {
         "shelf_id": {
           "name": "Hylde",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Gennemtving",
-          "description": "Slet også indholdet. Eksemplarerne kommer på ingen hylde."
+          "description": "Slet også indholdet. Eksemplarerne og elementerne fra andre integrationer kommer på ingen hylde."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Hylden har {count} eksemplarer. Brug force for at flytte dem til ingen hylde."
+    },
+    "shelf_has_other_items": {
+      "message": "Hylden har elementer fra {names}: {count}. Brug force for at flytte dem til ingen hylde."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Hylden har eksemplarer: {copies}. Hylden har elementer fra {names}: {count}. Brug force for at flytte dem til ingen hylde."
+    },
+    "shelf_items_unknown": {
+      "message": "Antallet af elementer på hylden er ukendt for {names}. Brug force for at slette hylden."
     },
     "duplicate_isbn": {
       "message": "En anden bog har ISBN {isbn}."

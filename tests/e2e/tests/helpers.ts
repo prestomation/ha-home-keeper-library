@@ -86,6 +86,13 @@ export function adminState(): Promise<Record<string, any>> {
   return library('get_state');
 }
 
+/** Set the number of items that the fixture companion keeps on each shelf, by shelf id. */
+export async function setShelfItems(counts: Record<string, number>): Promise<void> {
+  await withWs('admin', (ws) =>
+    ws.call({ type: 'call_service', domain: 'shelf_user_fixture', service: 'set', service_data: { counts } }),
+  );
+}
+
 /** The whole `get_state` reply as Sam, who is not an admin. */
 export function userState(): Promise<Record<string, any>> {
   return withWs('user', (ws) => ws.call({ type: 'home_keeper_library/get_state' }));

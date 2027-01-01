@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Forzar",
-          "description": "Borrar también el contenido. Los ejemplares quedan sin estante."
+          "description": "Borrar también el contenido. Los ejemplares y los elementos de otras integraciones quedan sin estante."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Forzar",
-          "description": "Borrar también el contenido. Los ejemplares quedan sin estante."
+          "description": "Borrar también el contenido. Los ejemplares y los elementos de otras integraciones quedan sin estante."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Borrar estante",
-      "description": "Borrar un estante. Un estante con ejemplares necesita force.",
+      "description": "Borrar un estante. Un estante con ejemplares o con elementos de otra integración necesita force.",
       "fields": {
         "shelf_id": {
           "name": "Estante",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Forzar",
-          "description": "Borrar también el contenido. Los ejemplares quedan sin estante."
+          "description": "Borrar también el contenido. Los ejemplares y los elementos de otras integraciones quedan sin estante."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "El estante tiene {count} ejemplares. Usa force para dejarlos sin estante."
+    },
+    "shelf_has_other_items": {
+      "message": "El estante tiene elementos de {names}: {count}. Usa force para dejarlos sin estante."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "El estante tiene ejemplares: {copies}. El estante tiene elementos de {names}: {count}. Usa force para dejarlos sin estante."
+    },
+    "shelf_items_unknown": {
+      "message": "No se conoce el número de elementos del estante para {names}. Usa force para borrar el estante."
     },
     "duplicate_isbn": {
       "message": "Otro libro tiene el ISBN {isbn}."

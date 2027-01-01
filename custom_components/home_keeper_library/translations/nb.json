@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Tving",
-          "description": "Slett også innholdet. Eksemplarene havner på ingen hylle."
+          "description": "Slett også innholdet. Eksemplarene og elementene fra andre integrasjoner havner på ingen hylle."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Tving",
-          "description": "Slett også innholdet. Eksemplarene havner på ingen hylle."
+          "description": "Slett også innholdet. Eksemplarene og elementene fra andre integrasjoner havner på ingen hylle."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Slett hylle",
-      "description": "Slett en hylle. En hylle med eksemplarer krever force.",
+      "description": "Slett en hylle. En hylle med eksemplarer eller med elementer fra en annen integrasjon krever force.",
       "fields": {
         "shelf_id": {
           "name": "Hylle",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Tving",
-          "description": "Slett også innholdet. Eksemplarene havner på ingen hylle."
+          "description": "Slett også innholdet. Eksemplarene og elementene fra andre integrasjoner havner på ingen hylle."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Hyllen har {count} eksemplarer. Bruk force for å flytte dem til ingen hylle."
+    },
+    "shelf_has_other_items": {
+      "message": "Hyllen har elementer fra {names}: {count}. Bruk force for å flytte dem til ingen hylle."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Hyllen har eksemplarer: {copies}. Hyllen har elementer fra {names}: {count}. Bruk force for å flytte dem til ingen hylle."
+    },
+    "shelf_items_unknown": {
+      "message": "Antallet elementer på hyllen er ukjent for {names}. Bruk force for å slette hyllen."
     },
     "duplicate_isbn": {
       "message": "En annen bok har ISBN {isbn}."

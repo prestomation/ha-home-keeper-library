@@ -44,6 +44,7 @@ async def test_get_state_shape_and_projection(hass, setup_entry, call, ws) -> No
         "me",
         "currency",
         "home_keeper",
+        "shelf_users",
         "catalog_accounts",
     }
     assert result["catalog_accounts"] == {
