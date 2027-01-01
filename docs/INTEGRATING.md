@@ -168,12 +168,13 @@ because each open tab and card then reads the library again.
 
 `shelf_path` is optional. It is the page with your items of 1 shelf, and `{shelf_id}` is the place
 of the shelf id. The Library tab then shows your number as a link to that page. The path starts
-with 1 `/`.
+with 1 `/` and has no `?`, `#` or `..`, because the Home Keeper panel opens only the path.
 
 To show the books on a shelf in your own user interface, read `books` of the shelf in
 `list_locations`. It is the number that the Library tab shows, and `copies` is the number of
-copies. Read it again after each `home_keeper_library_copy_*`, `_book_removed` and
-`_data_imported` event. The page `/home-keeper/library/books;shelf=<shelf id>` lists the books.
+copies. Read it again after each `home_keeper_library_copy_*`, `_book_removed`,
+`_import_completed` and `_data_imported` event. The books of a shelf are on the page
+`/home-keeper/library/books;shelf=<shelf id>`.
 
 `delete_shelf` fails with `shelf_has_other_items` unless the call has `force`.
 The key is `shelf_has_copies_and_items` if the shelf also has copies, and `shelf_items_unknown`

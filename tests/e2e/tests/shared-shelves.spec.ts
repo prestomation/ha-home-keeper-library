@@ -27,7 +27,8 @@ test.describe('shared shelves', { tag: '@responsive' }, () => {
     // The link opens the page of the other integration with no page load.
     await page.evaluate(() => Object.assign(window, { hklSamePage: true }));
     await label.getByRole('link', { name: 'Home Keeper Media: 12' }).click();
-    await expect(page).toHaveURL(/\/home-keeper\/appliances/);
+    await expect(page).toHaveURL(new RegExp(`/home-keeper/library/books;shelf=${shelf.id}$`));
+    await expect(tab.locator('.hkl-others')).toHaveText('Home Keeper Media: 12');
     expect(await page.evaluate(() => (window as unknown as { hklSamePage?: boolean }).hklSamePage)).toBe(true);
     await page.goBack();
     await expect(label).toContainText('Home Keeper Media: 12');

@@ -182,7 +182,7 @@ export function renderBooks(ctx: ViewCtx): string {
   const more = books.length > shown.length
     ? `<div class="hkl-more">${button(escapeHTML(t('books.show_more', { n: books.length - shown.length })), 'more', 'outline', 'data-k="more"')}</div>`
     : '';
-  const others = f.shelf ? otherItems(ctx.lib.shelfUsers, f.shelf) : '';
+  const others = ctx.idx.shelf.has(f.shelf) ? otherItems(ctx.lib.shelfUsers, f.shelf) : '';
   const empty = !books.length
     ? `<div class="hkl-empty">${escapeHTML(ctx.lib.books.length ? t('books.no_match') : t('books.empty'))}</div>`
     : '';

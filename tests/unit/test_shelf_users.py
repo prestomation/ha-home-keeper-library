@@ -143,7 +143,7 @@ def test_the_registry_stays_on_hass_data() -> None:
 
 def test_the_path_of_a_shelf_is_in_the_row() -> None:
     reg = su.ShelfUserRegistry()
-    for path in ("/{shelf_id}", "/home-keeper/media/items;shelf={shelf_id}?a=1"):
+    for path in ("/{shelf_id}", "/home-keeper/media/items;shelf={shelf_id};a=1"):
         reg.register(su.ShelfUser("my_media", "My Media", dict, path))
         assert reg.rows()[0]["shelf_path"] == path
 
@@ -162,6 +162,10 @@ def test_the_path_of_a_shelf_is_in_the_row() -> None:
         "/{other}/{shelf_id}",
         "/{shelf_id}/{shelf_id}",
         "/{shelf_id}\n",
+        "/media?shelf={shelf_id}",
+        "/media#{shelf_id}",
+        "/media/{shelf_id}?a=1",
+        "/../{shelf_id}",
     ],
 )
 def test_a_bad_path_is_refused(path: str) -> None:

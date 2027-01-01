@@ -4,7 +4,7 @@ summary: How another integration keeps its items on the rooms, bookcases and she
 implements:
   - custom_components/home_keeper_library/shelf_users.py
 related: [store-models, confirm-dialog, events-api, people-privilege]
-source_hash: 0b55b6a9d90a
+source_hash: ba4f11bcd08d
 ---
 
 # Shared shelves

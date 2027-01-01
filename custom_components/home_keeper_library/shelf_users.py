@@ -48,8 +48,9 @@ API_VERSION = 1
 MAX_NAME = 100
 _DATA_KEY = f"{DOMAIN}_shelf_users"
 _DOMAIN_RE = re.compile(r"[a-z0-9_]{1,64}")
-# 1 slash at the start and no backslash keep the link on this Home Assistant.
-_PATH_RE = re.compile(r"/(?!/)[^\\\s{}]*\{shelf_id\}[^\\\s{}]*")
+# 1 slash at the start and no backslash keep the link on this Home Assistant. The Home
+# Keeper panel drops a query and a fragment, so the path has none.
+_PATH_RE = re.compile(r"/(?!/)(?!.*\.\.)[^\\\s{}?#]*\{shelf_id\}[^\\\s{}?#]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,7 +66,8 @@ class ShelfUser:
     it reads memory only."""
     shelf_path: str | None = None
     """The page with the items of 1 shelf, as a path in Home Assistant. ``{shelf_id}``
-    is the place of the shelf id. The tab shows the number as a link to this page."""
+    is the place of the shelf id. It has no ``?``, ``#`` or ``..``. The tab shows the
+    number as a link to this page."""
 
 
 class ShelfUserRegistry:

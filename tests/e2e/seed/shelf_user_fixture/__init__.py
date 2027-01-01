@@ -34,7 +34,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         DOMAIN,
         "Home Keeper Media",
         lambda: counts,
-        "/home-keeper/appliances?shelf={shelf_id}",
+        "/home-keeper/library/books;shelf={shelf_id}",
     )
     entry.async_on_unload(module.async_register_shelf_user(hass, user))
     schema = vol.Schema({vol.Required("counts"): {str: int}})

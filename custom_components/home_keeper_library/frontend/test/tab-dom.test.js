@@ -438,17 +438,16 @@ describe('shelves, loans, wishlist and settings', () => {
     const state = fixture();
     state.copies = [];
     const [id, other] = Object.values(state.shelves).map((s) => s.id);
-    state.shelf_users = [{ domain: 'media', name: 'Media', shelf_path: '/m/{shelf_id}', shelves: { [id]: 3 } }];
+    state.shelf_users = [{ domain: 'media', name: 'Media', shelf_path: '/m/{shelf_id}', shelves: { [id]: 3, none: 5, gone: 4 } }];
     await mount(`/books;shelf=${id}`, { state });
     expect($('.hkl-empty')).not.toBeNull();
     expect($('.hkl-others a').getAttribute('href')).toBe(`/m/${id}`);
     expect($('.hkl-others').textContent).toBe('Media: 3');
-    el.route = { path: `/books;shelf=${other}` };
-    await flush();
-    expect($('.hkl-others')).toBeNull();
-    el.route = { path: '/books' };
-    await flush();
-    expect($('.hkl-others')).toBeNull();
+    for (const path of [`/books;shelf=${other}`, '/books;shelf=none', '/books;shelf=gone', '/books']) {
+      el.route = { path };
+      await flush();
+      expect($('.hkl-others')).toBeNull();
+    }
   });
 
   it('adds a bookcase with shelves', async () => {
