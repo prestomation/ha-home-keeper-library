@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Forza",
-          "description": "Elimina anche il contenuto. Le copie restano senza ripiano."
+          "description": "Elimina anche il contenuto. Le copie e gli elementi di altre integrazioni restano senza ripiano."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Forza",
-          "description": "Elimina anche il contenuto. Le copie restano senza ripiano."
+          "description": "Elimina anche il contenuto. Le copie e gli elementi di altre integrazioni restano senza ripiano."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Elimina ripiano",
-      "description": "Elimina un ripiano. Un ripiano con copie richiede force.",
+      "description": "Elimina un ripiano. Un ripiano con copie o con elementi di un'altra integrazione richiede force.",
       "fields": {
         "shelf_id": {
           "name": "Ripiano",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Forza",
-          "description": "Elimina anche il contenuto. Le copie restano senza ripiano."
+          "description": "Elimina anche il contenuto. Le copie e gli elementi di altre integrazioni restano senza ripiano."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Il ripiano ha {count} copie. Usa force per lasciarle senza ripiano."
+    },
+    "shelf_has_other_items": {
+      "message": "Il ripiano ha elementi di {names}: {count}. Usa force per lasciarli senza ripiano."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Il ripiano ha copie: {copies}. Il ripiano ha elementi di {names}: {count}. Usa force per lasciarli senza ripiano."
+    },
+    "shelf_items_unknown": {
+      "message": "Il numero di elementi sul ripiano è sconosciuto per {names}. Usa force per eliminare il ripiano."
     },
     "duplicate_isbn": {
       "message": "Un altro libro ha l'ISBN {isbn}."

@@ -391,6 +391,65 @@ describe('shelves, loans, wishlist and settings', () => {
     expect(text()).toContain('No shelf: 2 copies');
   });
 
+  it('shows the items of another integration on a shelf, and counts them in the delete', async () => {
+    const state = fixture();
+    const named = Object.values(state.shelves).filter((s) => s.name === 'Shelf 2');
+    const counts = Object.fromEntries(named.map((s) => [s.id, 3]));
+    state.copies = [];
+    state.shelf_users = [{ domain: 'media', name: '<b>Media</b>', shelf_path: null, shelves: counts }];
+    await mount('/shelves', { state });
+    const [other, shelf] = $$('.hkl-shelf');
+    expect(shelf.querySelector('.hkl-shelf-label').textContent).toContain('<b>Media</b>: 3');
+    expect(shelf.querySelector('.hkl-shelf-books').textContent).toBe('No books');
+    expect(other.querySelector('.hkl-shelf-label').textContent).not.toContain('Media');
+    expect(other.querySelector('.hkl-shelf-books').textContent).toBe('Empty shelf');
+    $(`[data-k="ds-${shelf.dataset.shelf}"]`).click();
+    await flush();
+    expect($('[role="alertdialog"]').textContent).toContain('Items of <b>Media</b> that then have no shelf: 3');
+  });
+
+  it('links to the items of another integration, on each shelf', async () => {
+    const state = fixture();
+    state.copies = [];
+    const all = (n) => Object.fromEntries(Object.values(state.shelves).map((s) => [s.id, n]));
+    state.shelf_users = [
+      { domain: 'media', name: 'Media', shelf_path: '/home-keeper/media/items;shelf={shelf_id}"<b>', shelves: all(3) },
+      { domain: 'games', name: 'Games', shelf_path: null, shelves: all(1) },
+      { domain: 'music', name: 'Music', shelf_path: null, shelves: {} },
+    ];
+    const links = (root) => [...root.querySelectorAll('a[data-k^="ou-"]')].map((a) => [a.textContent, a.getAttribute('href')]);
+    await mount('/shelves', { state });
+    const label = $('.hkl-shelf .hkl-shelf-label');
+    const id = $('.hkl-shelf').dataset.shelf;
+    const href = `/home-keeper/media/items;shelf=${encodeURIComponent(id)}"<b>`;
+    expect(links(label)).toEqual([['Media: 3', href]]);
+    expect(label.textContent).toContain('Games: 1');
+    expect(label.textContent).not.toContain('Music');
+    expect(label.querySelector('b')).toBeNull();
+    // The panel opens the link, so the tab leaves the click alone.
+    const click = new MouseEvent('click', { bubbles: true, composed: true, cancelable: true });
+    let handled;
+    el.addEventListener('click', (e) => { handled = e.defaultPrevented; e.preventDefault(); }, { once: true });
+    label.querySelector('a').dispatchEvent(click);
+    expect(handled).toBe(false);
+  });
+
+  it('shows the items of another integration above the books of 1 shelf', async () => {
+    const state = fixture();
+    state.copies = [];
+    const [id, other] = Object.values(state.shelves).map((s) => s.id);
+    state.shelf_users = [{ domain: 'media', name: 'Media', shelf_path: '/m/{shelf_id}', shelves: { [id]: 3, none: 5, gone: 4 } }];
+    await mount(`/books;shelf=${id}`, { state });
+    expect($('.hkl-empty')).not.toBeNull();
+    expect($('.hkl-others a').getAttribute('href')).toBe(`/m/${id}`);
+    expect($('.hkl-others').textContent).toBe('Media: 3');
+    for (const path of [`/books;shelf=${other}`, '/books;shelf=none', '/books;shelf=gone', '/books']) {
+      el.route = { path };
+      await flush();
+      expect($('.hkl-others')).toBeNull();
+    }
+  });
+
   it('adds a bookcase with shelves', async () => {
     const fake = await mount('/shelves', { replies: { add_bookcase: { id: 'newcase' } } });
     $('[data-act="add-bookcase"]').click();

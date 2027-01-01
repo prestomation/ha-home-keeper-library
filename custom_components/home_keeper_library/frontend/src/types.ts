@@ -146,6 +146,17 @@ export interface Me {
   is_admin: boolean;
 }
 
+/** Another integration that keeps items on the shelves, with its count for each shelf. */
+export interface ShelfUser {
+  domain: string;
+  name: string;
+  /** The page with the items of 1 shelf. `{shelf_id}` is the place of the id. */
+  shelf_path: string | null;
+  shelves: Record<string, number>;
+  /** The integration cannot give its counts now. */
+  failed?: boolean;
+}
+
 /** The `home_keeper_library/get_state` reply (`projections.project_state`). */
 export interface RawState {
   revision: number;
@@ -160,6 +171,7 @@ export interface RawState {
   me: Me;
   currency: string;
   home_keeper: { tab: boolean };
+  shelf_users?: ShelfUser[];
   /** Admins only. */
   catalog_accounts?: { openlibrary?: OpenLibraryAccount };
 }
@@ -212,6 +224,7 @@ export interface Lib {
   me: Me;
   currency: string;
   openlibrary: OpenLibraryAccount | null;
+  shelfUsers: ShelfUser[];
 }
 
 /** The subset of the `hass` object that the tab and the card use. */

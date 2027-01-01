@@ -12,5 +12,19 @@
     "source": "user",
     "unique_id": null,
     "disabled_by": null
+  },
+  {
+    "entry_id": "shelf_user_fixture",
+    "version": 1,
+    "minor_version": 1,
+    "domain": "shelf_user_fixture",
+    "title": "Shelf user fixture",
+    "data": {},
+    "options": {},
+    "pref_disable_new_entities": false,
+    "pref_disable_polling": false,
+    "source": "user",
+    "unique_id": null,
+    "disabled_by": null
   }
 ]

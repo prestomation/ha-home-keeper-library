@@ -339,3 +339,20 @@ def test_project_export_non_admin_never_leaks() -> None:
     assert out["people"] == [{"person_id": "a", "share_reading": True}]
     assert out["format"] == 1
     assert section == _export_section()
+
+
+@pytest.mark.parametrize("is_admin", [True, False])
+def test_project_state_gives_a_copy_of_the_shelf_users(is_admin: bool) -> None:
+    rows = [{"domain": "m", "name": "M", "shelves": {"s1": 2}, "failed": False}]
+    common = {
+        "persons": PERSONS,
+        "viewer": "bob",
+        "is_admin": is_admin,
+        "currency": "EUR",
+        "tab": True,
+        "revision": 1,
+    }
+    reply = pr.project_state(_state(), shelf_users=rows, **common)
+    assert reply["shelf_users"] == rows
+    assert reply["shelf_users"][0]["shelves"] is not rows[0]["shelves"]
+    assert pr.project_state(_state(), **common)["shelf_users"] == []

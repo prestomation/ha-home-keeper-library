@@ -53,7 +53,7 @@ echo "[e2e-up] seeding the Home Assistant config..."
 git clean -fdXq "$CONFIG/"
 git checkout -- "$CONFIG/.storage/core.config_entries"
 # The browser tests add entries that the Docker tier does not need: a to-do list
-# for the wishlist of Alex. The committed fixture stays as it is.
+# for the wishlist of Alex, and an integration with items on the shelves. The committed fixture stays as it is.
 python3 - "$CONFIG/.storage/core.config_entries" "$SEED/config_entries.json" <<'PY'
 import json
 import sys

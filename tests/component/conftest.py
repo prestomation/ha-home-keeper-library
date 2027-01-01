@@ -126,6 +126,19 @@ def call(hass, persons):
     return _call
 
 
+@pytest.fixture
+def shelf_user(hass):
+    """Register another integration that keeps items on the shelves."""
+    from custom_components.home_keeper_library import shelf_users
+
+    def _register(counts: dict[str, int]) -> Any:
+        return shelf_users.async_register_shelf_user(
+            hass, shelf_users.ShelfUser("my_media", "My Media", lambda: counts)
+        )
+
+    return _register
+
+
 def coordinator(entry: Any) -> Any:
     """The coordinator of the entry."""
     return entry.runtime_data

@@ -43,6 +43,7 @@ _PURE_MODULES = (
     "models",
     "events",
     "projections",
+    "shelf_users",
     "openlibrary",
     "openlibrary_contribute",
     "csv_io",

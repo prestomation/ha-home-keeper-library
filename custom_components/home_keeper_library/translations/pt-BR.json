@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Forçar",
-          "description": "Excluir também o conteúdo. Os exemplares ficam sem prateleira."
+          "description": "Excluir também o conteúdo. Os exemplares e os itens de outras integrações ficam sem prateleira."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Forçar",
-          "description": "Excluir também o conteúdo. Os exemplares ficam sem prateleira."
+          "description": "Excluir também o conteúdo. Os exemplares e os itens de outras integrações ficam sem prateleira."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Excluir prateleira",
-      "description": "Excluir uma prateleira. Uma prateleira com exemplares precisa de force.",
+      "description": "Excluir uma prateleira. Uma prateleira com exemplares ou com itens de outra integração precisa de force.",
       "fields": {
         "shelf_id": {
           "name": "Prateleira",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Forçar",
-          "description": "Excluir também o conteúdo. Os exemplares ficam sem prateleira."
+          "description": "Excluir também o conteúdo. Os exemplares e os itens de outras integrações ficam sem prateleira."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "A prateleira tem {count} exemplares. Use force para deixá-los sem prateleira."
+    },
+    "shelf_has_other_items": {
+      "message": "A prateleira tem itens de {names}: {count}. Use force para deixá-los sem prateleira."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "A prateleira tem exemplares: {copies}. A prateleira tem itens de {names}: {count}. Use force para deixá-los sem prateleira."
+    },
+    "shelf_items_unknown": {
+      "message": "O número de itens na prateleira é desconhecido para {names}. Use force para excluir a prateleira."
     },
     "duplicate_isbn": {
       "message": "Outro livro tem o ISBN {isbn}."

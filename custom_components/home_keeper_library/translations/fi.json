@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Pakota",
-          "description": "Poista myös sisältö. Kappaleet jäävät ilman hyllytasoa."
+          "description": "Poista myös sisältö. Kappaleet ja muiden integraatioiden kohteet jäävät ilman hyllytasoa."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Pakota",
-          "description": "Poista myös sisältö. Kappaleet jäävät ilman hyllytasoa."
+          "description": "Poista myös sisältö. Kappaleet ja muiden integraatioiden kohteet jäävät ilman hyllytasoa."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Poista hyllytaso",
-      "description": "Poista hyllytaso. Hyllytaso, jolla on kappaleita, tarvitsee force-arvon.",
+      "description": "Poista hyllytaso. Hyllytaso, jolla on kappaleita tai toisen integraation kohteita, tarvitsee force-arvon.",
       "fields": {
         "shelf_id": {
           "name": "Hyllytaso",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Pakota",
-          "description": "Poista myös sisältö. Kappaleet jäävät ilman hyllytasoa."
+          "description": "Poista myös sisältö. Kappaleet ja muiden integraatioiden kohteet jäävät ilman hyllytasoa."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Hyllytasolla on {count} kappaletta. Käytä force-arvoa, jos haluat siirtää ne pois hyllytasolta."
+    },
+    "shelf_has_other_items": {
+      "message": "Hyllytasolla on kohteita ({names}): {count}. Käytä force-arvoa, jos haluat siirtää ne pois hyllytasolta."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Hyllytasolla on kappaleita: {copies}. Hyllytasolla on kohteita ({names}): {count}. Käytä force-arvoa, jos haluat siirtää ne pois hyllytasolta."
+    },
+    "shelf_items_unknown": {
+      "message": "Hyllytason kohteiden määrä ei ole tiedossa ({names}). Käytä force-arvoa, jos haluat poistaa hyllytason."
     },
     "duplicate_isbn": {
       "message": "Toisella kirjalla on ISBN {isbn}."

@@ -119,6 +119,69 @@ the library section. Home Keeper calls `export_data` and `import_data` for it. T
 matches each record and never deletes one
 ([import and export](https://prestomation.github.io/ha-home-keeper-library/docs/guide/import-export#home-keeper-export-includes-your-library)).
 
+## Keep items on the shelves of the library
+
+A collection integration, such as one for movies and music, can keep its items on the same rooms,
+bookcases and shelves as the books:
+
+1. Read the locations with `list_locations` at each setup, and again after each
+   `home_keeper_library_room_*`, `_bookcase_*`, `_shelf_*` and `_data_imported` event. Move an
+   item to no shelf when its shelf is gone.
+2. Store the shelf id with the item. Keep a copy of the locations for the time when the
+   library is not installed.
+3. Add and change locations with the location services, such as `add_shelf`. To add many
+   locations at once, call `import_data` with `format: 1` and the sections `rooms`,
+   `bookcases` and `shelves`:
+   - Send only the records that the library does not have. A record that matches by id or by
+     name changes the record of the library. A missing or empty `area_id` or `note` clears it.
+   - Give the parent by the id that the library has for it.
+   - A new record keeps its id if the id is 32 hexadecimal digits and free. Else, or when a
+     name matches, `records` in the reply has the id of the library.
+4. Register the items, so that the library counts them before a delete:
+
+```python
+SHELF_USERS = "custom_components.home_keeper_library.shelf_users"
+
+
+async def register_items(hass, entry) -> None:
+    """Call this from async_setup_entry."""
+    try:
+        shelf_users = await hass.async_add_import_executor_job(
+            importlib.import_module, SHELF_USERS
+        )
+    except ImportError:
+        return  # The library is not installed, or is older than 0.5.0b3.
+    if shelf_users.API_VERSION != 1:
+        return
+    user = shelf_users.ShelfUser(
+        domain="my_collection",
+        name="My Collection",
+        shelf_counts=lambda: {"<shelf id>": 3},
+        shelf_path="/home-keeper/my-collection/items;shelf={shelf_id}",
+    )
+    entry.async_on_unload(shelf_users.async_register_shelf_user(hass, user))
+```
+
+Put `home_keeper_library` in the `after_dependencies` of your manifest. Call
+`shelf_users.async_shelf_items_changed(hass)` 1 time after each batch of changes of the counts,
+because each open tab and card then reads the library again.
+
+`shelf_path` is optional. It is the page with your items of 1 shelf, and `{shelf_id}` is the place
+of the shelf id. The Library tab then shows your number as a link to that page. The path starts
+with 1 `/` and has no `?`, `#` or `..`, because the Home Keeper panel opens only the path.
+
+To show the books on a shelf in your own user interface, read `books` of the shelf in
+`list_locations`. It is the number that the Library tab shows, and `copies` is the number of
+copies. Read it again after each `home_keeper_library_copy_*`, `_book_removed`,
+`_import_completed` and `_data_imported` event. The books of a shelf are on the page
+`/home-keeper/library/books;shelf=<shelf id>`.
+
+`delete_shelf` fails with `shelf_has_other_items` unless the call has `force`.
+The key is `shelf_has_copies_and_items` if the shelf also has copies, and `shelf_items_unknown`
+if the `shelf_counts` of an integration raises an error. `list_locations` has the counts in
+`other_items` of each shelf. An integration with an error is not in `other_items`, and the log
+has the error.
+
 ## Contract
 
 - A record id is opaque and stays the same when the record changes. Use the id, not the

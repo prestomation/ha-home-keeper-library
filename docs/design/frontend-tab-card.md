@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: e4bac4c20f73
+source_hash: af0a1bea51bf
 ---
 
 # Tab and card
@@ -96,7 +96,7 @@ are `;key=value` parameters on the last segment, as in `/books;q=le%20guin;statu
 | Path | View | Module |
 |---|---|---|
 | `/books`, `/books/<id>` | Book list with filters, book detail | `tab-books.ts` |
-| `/shelves`, `/shelves/<room_id>` | Rooms and shelves | `tab-shelves.ts` |
+| `/shelves`, `/shelves/<room_id>` | Rooms and [shelves](shared-shelves.md) | `tab-shelves.ts` |
 | `/loans;tab=in\|returned` | Loans | `tab-lists.ts` |
 | `/wishlist`, `/settings` | Wishlist, people settings | `tab-lists.ts` |
 | `/scan`, `/import` | Scan flow, import | `tab-scan.ts`, `tab-import.ts` |

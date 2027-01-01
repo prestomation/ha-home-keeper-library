@@ -54,7 +54,8 @@ no user, as Home Assistant does. An automation makes that kind of call.
 `wishlist_todo` is admin-only because it sends book titles to a to-do list. Import and
 export are admin-only because they read or write the whole library.
 `send_to_catalog` is admin-only because it sends book details to a public website
-as the household account.
+as the household account. `list_locations` and `get_state` give each user the number of items
+that another integration keeps on each shelf, and no title of them.
 
 ## Open Library account
 

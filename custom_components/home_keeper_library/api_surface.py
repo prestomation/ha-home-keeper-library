@@ -577,6 +577,12 @@ SURFACE_KINDS: tuple[SurfaceKind, ...] = (
         "No device or service on the network is a library.",
     ),
     SurfaceKind(
+        "Python API for companions",
+        "published",
+        "`shelf_users.py` lets another integration keep its items on the shelves of "
+        "the library, so a delete counts them.",
+    ),
+    SurfaceKind(
         "Home Keeper panel tab",
         "internal",
         "The admin UI is a tab in the Home Keeper panel, registered through the "

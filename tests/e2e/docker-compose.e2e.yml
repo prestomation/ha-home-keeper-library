@@ -14,6 +14,9 @@ services:
     environment:
       - HOME_KEEPER_LIBRARY_OPENLIBRARY_URL=http://openlibrary:8080
       - HOME_KEEPER_LIBRARY_OPENLIBRARY_COVERS_URL=http://openlibrary:8080
+    volumes:
+      # A companion that keeps items on the shelves of the library.
+      - ../e2e/seed/shelf_user_fixture:/config/custom_components/shelf_user_fixture:ro
     depends_on:
       - openlibrary
   openlibrary:

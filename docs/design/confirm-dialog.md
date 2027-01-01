@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/confirm-dialog.ts
   - custom_components/home_keeper_library/frontend/src/confirm-specs.ts
 related: [frontend-tab-card, home-keeper-dependency]
-source_hash: 2a45717c8b9c
+source_hash: 757e23bc5db5
 ---
 
 # Confirm before data loss
@@ -41,7 +41,8 @@ reaches the handlers of the tab below it. The dialog is removed when the tab lea
 
 `confirm-specs.ts` has the pure text of each dialog. It names the item, gives the counts
 from the index (copies, loans and reading statuses of a book, the bookcases and shelves of a
-room, the copies that lose a shelf), and ends a delete with "You cannot undo this." The button
+room, the copies and the [items of other integrations](shared-shelves.md) that lose a
+shelf), and ends a delete with "You cannot undo this." The button
 reuses the name of the action, such as **Delete book**.
 
 A command that deletes, removes, disconnects or replaces data runs inside `_confirm`. This

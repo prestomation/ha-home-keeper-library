@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Forcer",
-          "description": "Supprimer aussi le contenu. Les exemplaires passent sans étagère."
+          "description": "Supprimer aussi le contenu. Les exemplaires et les éléments des autres intégrations passent sans étagère."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Forcer",
-          "description": "Supprimer aussi le contenu. Les exemplaires passent sans étagère."
+          "description": "Supprimer aussi le contenu. Les exemplaires et les éléments des autres intégrations passent sans étagère."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Supprimer une étagère",
-      "description": "Supprimer une étagère. Une étagère avec des exemplaires demande force.",
+      "description": "Supprimer une étagère. Une étagère avec des exemplaires ou des éléments d'une autre intégration demande force.",
       "fields": {
         "shelf_id": {
           "name": "Étagère",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Forcer",
-          "description": "Supprimer aussi le contenu. Les exemplaires passent sans étagère."
+          "description": "Supprimer aussi le contenu. Les exemplaires et les éléments des autres intégrations passent sans étagère."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "L'étagère a {count} exemplaires. Utilisez force pour les mettre sans étagère."
+    },
+    "shelf_has_other_items": {
+      "message": "L'étagère a des éléments de {names} : {count}. Utilisez force pour les mettre sans étagère."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "L'étagère a des exemplaires : {copies}. L'étagère a des éléments de {names} : {count}. Utilisez force pour les mettre sans étagère."
+    },
+    "shelf_items_unknown": {
+      "message": "Le nombre d'éléments sur l'étagère est inconnu pour {names}. Utilisez force pour supprimer l'étagère."
     },
     "duplicate_isbn": {
       "message": "Un autre livre a l'ISBN {isbn}."

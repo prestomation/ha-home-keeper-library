@@ -13,7 +13,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { library } from './ha-ws';
-import { adminState, bookByTitle, fakeCamera, libraryTab, noServiceWorker, openCard, openTab } from './tests/helpers';
+import { adminState, bookByTitle, fakeCamera, libraryTab, noServiceWorker, openCard, openTab, setShelfItems } from './tests/helpers';
 import { PHONE } from './viewports';
 
 const SHOT_DIR = resolve(__dirname, process.env.SHOT_DIR || '../../docs/images');
@@ -60,6 +60,22 @@ async function coversLoaded(page: Page): Promise<void> {
       ),
     )
     .toBe(true);
+}
+
+/** The shelves and the delete dialog with items of another integration on 2 shelves. */
+async function sharedShelves(page: Page, width: string): Promise<void> {
+  const state = await adminState();
+  const bookcase = state.bookcases.find((c: { room_id: string }) => c.room_id === state.rooms[0].id);
+  const shelves = state.shelves.filter((s: { bookcase_id: string }) => s.bookcase_id === bookcase.id);
+  await setShelfItems({ [shelves[0].id]: 12, [shelves[1].id]: 4 });
+  const tab = await openTab(page, '/shelves');
+  await expect(tab.locator('.hkl-shelf-label').first()).toContainText('Home Keeper Media: 12');
+  await shot(page, `shelves-shared-${width}`);
+  await confirmShot(page, `confirm-shelf-shared-${width}`, () => tab.locator('[data-act="delete-shelf"]').first().click());
+  const books = await openTab(page, `/books;shelf=${shelves[0].id}`);
+  await expect(books.locator('.hkl-others')).toHaveText('Home Keeper Media: 12');
+  await shot(page, `shelf-books-shared-${width}`);
+  await setShelfItems({});
 }
 
 async function deleteScanned(): Promise<void> {
@@ -268,6 +284,7 @@ test('capture the Library screenshots', async ({ page, browser }) => {
   // Rooms and shelves.
   await openTab(page, '/shelves');
   await shot(page, 'shelves-desktop');
+  await sharedShelves(page, 'desktop');
 
   // Loans.
   tab = await openTab(page, '/loans');
@@ -336,6 +353,7 @@ test('capture the Library screenshots', async ({ page, browser }) => {
 
   await openTab(page, '/shelves');
   await shot(page, 'shelves-mobile');
+  await sharedShelves(page, 'mobile');
 
   await openSendDialog(page, 'openlibrary-banner-mobile');
   await shot(page, 'openlibrary-send-mobile');

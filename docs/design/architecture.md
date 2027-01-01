@@ -9,7 +9,7 @@ implements:
   - custom_components/home_keeper_library/backend_i18n.py
   - custom_components/home_keeper_library/manifest.json
 related: [store-models, people-privilege, events-api, home-keeper-dependency, frontend-tab-card]
-source_hash: 6bae85d8471e
+source_hash: 1ad7e3a38656
 ---
 
 # Architecture
@@ -48,7 +48,7 @@ updates their own reading status through a card, native entities and services.
 
 | Layer | Modules | Rule |
 |---|---|---|
-| Pure core | `const.py`, `isbn.py`, `models.py`, `events.py`, `projections.py`, `openlibrary.py`, `openlibrary_contribute.py`, `csv_io.py`, `import_export.py`, `wishlist.py`, `loan_tasks.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No `homeassistant` import. Time comes in as an argument. |
+| Pure core | `const.py`, `isbn.py`, `models.py`, `events.py`, `projections.py`, `shelf_users.py`, `openlibrary.py`, `openlibrary_contribute.py`, `csv_io.py`, `import_export.py`, `wishlist.py`, `loan_tasks.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No `homeassistant` import. Time comes in as an argument. |
 | Boundary | `store.py`, `coordinator.py`, `people.py`, `openlibrary_client.py`, `openlibrary_account.py` | Talks to Home Assistant storage, the bus, the person registry and HTTP. |
 | Glue | `__init__.py`, `services.py`, `websocket_api.py`, `covers.py`, `book_lookup.py`, `home_keeper.py`, `loan_sync.py`, `wishlist_sync.py`, `frontend_assets.py`, `card.py`, `config_flow.py`, `diagnostics.py` | Registers surfaces and runs the syncs. |
 | Platforms | `sensor.py`, `todo.py`, with `entity.py` | `const.PLATFORMS` lists them. |
@@ -61,8 +61,7 @@ logic. `api_surface.py` declares each surface that an integrator sees
 
 `async_setup` does nothing. `CONFIG_SCHEMA` is `cv.config_entry_only_config_schema`.
 
-The manifest has `lovelace` in `after_dependencies`, because the card writes a Lovelace
-resource.
+The card writes a Lovelace resource, so `lovelace` is in `after_dependencies`.
 
 `async_setup_entry` runs these steps in order:
 
@@ -118,6 +117,7 @@ notes and `acquired_from`, and it has no Open Library key.
 | Doc | Subject |
 |---|---|
 | [store-models](store-models.md) | The storage document, the records and the write path |
+| [shared-shelves](shared-shelves.md) | Other integrations that keep items on the shelves |
 | [people-privilege](people-privilege.md) | The caller, the admin gate and the read projections |
 | [events-api](events-api.md) | Services, websocket commands, events and the API surface model |
 | [open-library-covers](open-library-covers.md) | Open Library, the lookup queue and the cover files |

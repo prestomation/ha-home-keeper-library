@@ -836,7 +836,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       case 'delete-shelf':
         {
           const shelf = idx?.shelf.get(id);
-          if (shelf && idx) this._confirm(confirms.deleteShelf(idx, shelf), () => this._run('delete_shelf', { shelf_id: id, force: true }));
+          if (shelf && this._lib && idx) this._confirm(confirms.deleteShelf(this._lib, idx, shelf), () => this._run('delete_shelf', { shelf_id: id, force: true }));
         }
         return;
       case 'set-shelf':

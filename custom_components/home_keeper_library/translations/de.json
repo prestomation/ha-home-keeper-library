@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Erzwingen",
-          "description": "Auch den Inhalt löschen. Die Exemplare kommen auf keinen Regalboden."
+          "description": "Auch den Inhalt löschen. Die Exemplare und die Einträge anderer Integrationen kommen auf keinen Regalboden."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Erzwingen",
-          "description": "Auch den Inhalt löschen. Die Exemplare kommen auf keinen Regalboden."
+          "description": "Auch den Inhalt löschen. Die Exemplare und die Einträge anderer Integrationen kommen auf keinen Regalboden."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Regalboden löschen",
-      "description": "Einen Regalboden löschen. Ein Regalboden mit Exemplaren braucht force.",
+      "description": "Einen Regalboden löschen. Ein Regalboden mit Exemplaren oder mit Einträgen einer anderen Integration braucht force.",
       "fields": {
         "shelf_id": {
           "name": "Regalboden",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Erzwingen",
-          "description": "Auch den Inhalt löschen. Die Exemplare kommen auf keinen Regalboden."
+          "description": "Auch den Inhalt löschen. Die Exemplare und die Einträge anderer Integrationen kommen auf keinen Regalboden."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "Der Regalboden hat {count} Exemplare. Verwenden Sie force, um sie auf keinen Regalboden zu verschieben."
+    },
+    "shelf_has_other_items": {
+      "message": "Der Regalboden hat Einträge aus {names}: {count}. Verwenden Sie force, um sie auf keinen Regalboden zu verschieben."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "Der Regalboden hat Exemplare: {copies}. Der Regalboden hat Einträge aus {names}: {count}. Verwenden Sie force, um sie auf keinen Regalboden zu verschieben."
+    },
+    "shelf_items_unknown": {
+      "message": "Die Zahl der Einträge auf dem Regalboden ist für {names} unbekannt. Verwenden Sie force, um den Regalboden zu löschen."
     },
     "duplicate_isbn": {
       "message": "Ein anderes Buch hat die ISBN {isbn}."

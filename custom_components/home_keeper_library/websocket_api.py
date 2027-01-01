@@ -25,7 +25,7 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
-from . import people, projections
+from . import people, projections, shelf_users
 from .api_surface import SERVICES, WEBSOCKET_COMMANDS
 from .backend_i18n import resolve_exception
 from .const import DOMAIN, SIGNAL_STORE_CHANGED
@@ -136,6 +136,7 @@ async def ws_get_state(
             tab=coordinator.tab_registered,
             revision=coordinator.store.revision,
             catalog_accounts=coordinator.catalog_accounts,
+            shelf_users=shelf_users.registry(hass).rows(),
         ),
     )
 

@@ -21,6 +21,25 @@ a shelf to [scan books](scan-books.md) into it.
 - Select **Delete** to delete it. If the shelf has copies, or the room or bookcase has
   shelves, the tab asks first. The copies on it then have no shelf.
 
+## Items of another integration
+
+Other integrations can keep items in the same locations as the books. An example is a companion
+integration for movies and music. In the Library tab, each shelf shows the name of the integration
+and the number of its items on that shelf. The
+number can be a link to these items. The book list of 1 shelf shows it too.
+
+![The book list of a shelf, with the number of items of
+another integration](../../images/shelf-books-shared-desktop.png)
+
+![Shelves that show the number of items of
+another integration](../../images/shelves-shared-desktop.png)
+
+When an admin deletes a shelf, a bookcase or a room, the dialog counts these items next to the
+copies. After the delete, the items stay in their own integration, with no shelf.
+
+![The delete dialog of a shelf, with the
+counts of copies and items](../../images/confirm-shelf-shared-desktop.png)
+
 ## Copies with no shelf
 
 A copy can have no shelf, such as a copy that a scan added with no shelf selected. The

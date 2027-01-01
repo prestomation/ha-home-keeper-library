@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "强制",
-          "description": "同时删除其中内容。藏本将不在任何书架层上。"
+          "description": "同时删除其中内容。藏本和其他集成的物品将不在任何书架层上。"
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "强制",
-          "description": "同时删除其中内容。藏本将不在任何书架层上。"
+          "description": "同时删除其中内容。藏本和其他集成的物品将不在任何书架层上。"
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "删除书架层",
-      "description": "删除一个书架层。有藏本的书架层需要 force。",
+      "description": "删除一个书架层。有藏本或其他集成的物品的书架层需要 force。",
       "fields": {
         "shelf_id": {
           "name": "书架层",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "强制",
-          "description": "同时删除其中内容。藏本将不在任何书架层上。"
+          "description": "同时删除其中内容。藏本和其他集成的物品将不在任何书架层上。"
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "该书架层有 {count} 个藏本。使用 force 可将它们移出书架层。"
+    },
+    "shelf_has_other_items": {
+      "message": "该书架层有 {names} 的 {count} 个物品。使用 force 可将它们移出书架层。"
+    },
+    "shelf_has_copies_and_items": {
+      "message": "该书架层有 {copies} 个藏本。该书架层有 {names} 的 {count} 个物品。使用 force 可将它们移出书架层。"
+    },
+    "shelf_items_unknown": {
+      "message": "无法得知 {names} 在该书架层上的物品数量。使用 force 可删除该书架层。"
     },
     "duplicate_isbn": {
       "message": "另一本图书的 ISBN 是 {isbn}。"

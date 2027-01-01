@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import events, models
+from . import events, models, shelf_users
 from .const import (
     EVENT_BOOK_ADDED,
     EVENT_BOOK_FINISHED,
@@ -354,16 +354,36 @@ class LibraryStore:
         await self._commit(fired)
         return bookcase
 
+    def _check_shelf_empty(self, shelf_id: str, copies: int) -> None:
+        """Refuse a delete that moves copies or items of another integration."""
+        rows = shelf_users.registry(self.hass).rows()
+        if unknown := [row["name"] for row in rows if row["failed"]]:
+            raise LibraryError("shelf_items_unknown", names=", ".join(unknown))
+        others = shelf_users.on_shelf(rows, shelf_id)
+        if others:
+            count = sum(row["count"] for row in others)
+            names = ", ".join(row["name"] for row in others)
+            if copies:
+                raise LibraryError(
+                    "shelf_has_copies_and_items",
+                    copies=copies,
+                    count=count,
+                    names=names,
+                )
+            raise LibraryError("shelf_has_other_items", count=count, names=names)
+        if copies:
+            raise LibraryError("shelf_not_empty", count=copies)
+
     async def delete_shelf(
         self, shelf_id: str, *, force: bool = False, origin: str | None = None
     ) -> dict[str, Any]:
-        """Delete a shelf. A shelf with copies needs *force*."""
+        """Delete a shelf. A shelf with copies or other items needs *force*."""
         shelf = self.shelf(shelf_id)
         count = sum(
             1 for c in self.state["copies"].values() if c.get("shelf_id") == shelf_id
         )
-        if count and not force:
-            raise LibraryError("shelf_not_empty", count=count)
+        if not force:
+            self._check_shelf_empty(shelf_id, count)
         fired: list[Event] = []
         self._remove_shelf(shelf_id, fired, origin)
         await self._commit(fired)

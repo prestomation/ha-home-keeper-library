@@ -154,7 +154,7 @@
         },
         "force": {
           "name": "Forceren",
-          "description": "Ook de inhoud verwijderen. De exemplaren komen op geen plank."
+          "description": "Ook de inhoud verwijderen. De exemplaren en de items van andere integraties komen op geen plank."
         }
       }
     },
@@ -216,7 +216,7 @@
         },
         "force": {
           "name": "Forceren",
-          "description": "Ook de inhoud verwijderen. De exemplaren komen op geen plank."
+          "description": "Ook de inhoud verwijderen. De exemplaren en de items van andere integraties komen op geen plank."
         }
       }
     },
@@ -262,7 +262,7 @@
     },
     "delete_shelf": {
       "name": "Plank verwijderen",
-      "description": "Een plank verwijderen. Een plank met exemplaren heeft force nodig.",
+      "description": "Een plank verwijderen. Een plank met exemplaren of met items van een andere integratie heeft force nodig.",
       "fields": {
         "shelf_id": {
           "name": "Plank",
@@ -270,7 +270,7 @@
         },
         "force": {
           "name": "Forceren",
-          "description": "Ook de inhoud verwijderen. De exemplaren komen op geen plank."
+          "description": "Ook de inhoud verwijderen. De exemplaren en de items van andere integraties komen op geen plank."
         }
       }
     },
@@ -1167,6 +1167,15 @@
     },
     "shelf_not_empty": {
       "message": "De plank heeft {count} exemplaren. Gebruik force om ze op geen plank te zetten."
+    },
+    "shelf_has_other_items": {
+      "message": "De plank heeft items van {names}: {count}. Gebruik force om ze op geen plank te zetten."
+    },
+    "shelf_has_copies_and_items": {
+      "message": "De plank heeft exemplaren: {copies}. De plank heeft items van {names}: {count}. Gebruik force om ze op geen plank te zetten."
+    },
+    "shelf_items_unknown": {
+      "message": "Het aantal items op de plank is onbekend voor {names}. Gebruik force om de plank te verwijderen."
     },
     "duplicate_isbn": {
       "message": "Een ander boek heeft het ISBN {isbn}."
