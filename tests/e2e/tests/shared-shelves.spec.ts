@@ -12,19 +12,19 @@ test.describe('shared shelves', { tag: '@responsive' }, () => {
     const tab = await openTab(page, `/shelves/${room.id}`);
     const label = tab.locator(`[data-shelf="${shelf.id}"] .hkl-shelf-label`);
     await expect(label).toBeVisible();
-    await expect(label).not.toContainText('Home Keeper Movies');
+    await expect(label).not.toContainText('Home Keeper Media');
 
     // The open tab reads the new count with no reload.
     await setShelfItems({ [shelf.id]: 12 });
-    await expect(label).toContainText('Home Keeper Movies: 12');
+    await expect(label).toContainText('Home Keeper Media: 12');
 
     await tab.locator(`[data-k="ds-${shelf.id}"]`).click();
     const dialog = tab.getByRole('alertdialog');
-    await expect(dialog).toContainText('Items of Home Keeper Movies that then have no shelf: 12');
+    await expect(dialog).toContainText('Items of Home Keeper Media that then have no shelf: 12');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     expect((await adminState()).shelves.some((s: { id: string }) => s.id === shelf.id)).toBe(true);
 
     await setShelfItems({});
-    await expect(label).not.toContainText('Home Keeper Movies');
+    await expect(label).not.toContainText('Home Keeper Media');
   });
 });

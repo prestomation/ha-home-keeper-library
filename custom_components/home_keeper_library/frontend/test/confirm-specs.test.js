@@ -44,23 +44,23 @@ describe('confirm specs', () => {
     const shared = {
       ...lib,
       shelfUsers: [
-        { domain: 'a', name: 'My Movies', shelves: { s1: 2, s3: 4, s4: 8 } },
+        { domain: 'a', name: 'My Media', shelves: { s1: 2, s3: 4, s4: 8 } },
         { domain: 'b', name: 'My Games', shelves: { s4: 1 } },
       ],
     };
-    const line = (n) => `Copies that then have no shelf: 2\nItems of My Movies that then have no shelf: ${n}\n${U}`;
+    const line = (n) => `Copies that then have no shelf: 2\nItems of My Media that then have no shelf: ${n}\n${U}`;
     expect(specs.deleteShelf(shared, idx, lib.shelves[0]).body).toBe(line(2));
     expect(specs.deleteBookcase(shared, idx, lib.bookcases[0]).body).toContain(line(2));
-    expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).toContain('Items of My Movies that then have no shelf: 6\n');
+    expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).toContain('Items of My Media that then have no shelf: 6\n');
     expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).not.toContain('My Games');
   });
 
   it('says that the number of items of an integration is unknown', () => {
-    const shared = { ...lib, shelfUsers: [{ domain: 'a', name: 'My Movies', shelves: {}, failed: true }] };
-    const line = `Items of My Movies that then have no shelf: unknown\n${U}`;
+    const shared = { ...lib, shelfUsers: [{ domain: 'a', name: 'My Media', shelves: {}, failed: true }] };
+    const line = `Items of My Media that then have no shelf: unknown\n${U}`;
     expect(specs.deleteShelf(shared, idx, lib.shelves[0]).body).toContain(line);
     expect(specs.deleteRoom(shared, idx, lib.rooms[0]).body).toContain(line);
-    expect(specs.deleteBookcase(shared, idx, { id: 'none', room_id: 'r1', name: 'Empty' }).body).not.toContain('My Movies');
+    expect(specs.deleteBookcase(shared, idx, { id: 'none', room_id: 'r1', name: 'Empty' }).body).not.toContain('My Media');
   });
 
   it('counts the copies, the loans of any state and the reading statuses of a book', () => {

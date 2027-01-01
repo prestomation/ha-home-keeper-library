@@ -9,7 +9,7 @@ import pytest
 from ex import shelf_users as su
 
 
-def _user(domain: str = "my_movies", name: str = "My Movies", **counts: int):
+def _user(domain: str = "my_media", name: str = "My Media", **counts: int):
     return su.ShelfUser(domain, name, lambda: counts)
 
 
@@ -21,8 +21,8 @@ def test_rows_are_sorted_and_hold_only_shelves_with_items() -> None:
     assert reg.rows() == [
         {"domain": "z_games", "name": "A Games", "shelves": {"s1": 1}, "failed": False},
         {
-            "domain": "my_movies",
-            "name": "My Movies",
+            "domain": "my_media",
+            "name": "My Media",
             "shelves": {"s1": 2},
             "failed": False,
         },
@@ -39,7 +39,7 @@ def test_integrations_with_1_name_are_sorted_by_domain() -> None:
 def test_the_counts_are_read_each_time() -> None:
     counts = {"s1": 1}
     reg = su.ShelfUserRegistry()
-    reg.register(su.ShelfUser("my_movies", "My Movies", lambda: counts))
+    reg.register(su.ShelfUser("my_media", "My Media", lambda: counts))
     counts["s1"] = 5
     assert reg.rows()[0]["shelves"] == {"s1": 5}
 
@@ -86,7 +86,7 @@ def test_remove_takes_only_its_own_registration() -> None:
 
 
 @pytest.mark.parametrize(
-    "domain", ["", "Movies", "a-b", "x" * 65, "home_keeper_library"]
+    "domain", ["", "Media", "a-b", "x" * 65, "home_keeper_library"]
 )
 def test_a_bad_domain_is_refused(domain: str) -> None:
     reg = su.ShelfUserRegistry()

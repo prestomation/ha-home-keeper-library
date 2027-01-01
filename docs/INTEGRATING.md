@@ -121,7 +121,7 @@ matches each record and never deletes one
 
 ## Keep items on the shelves of the library
 
-A collection integration, such as one for movies, can keep its items on the same rooms,
+A collection integration, such as one for movies and music, can keep its items on the same rooms,
 bookcases and shelves as the books:
 
 1. Read the locations with `list_locations` at each setup, and again after each

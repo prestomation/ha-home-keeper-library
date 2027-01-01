@@ -7,7 +7,7 @@
  * The tour: open the Library tab in Home Keeper, browse the grid, search, open a
  * book, set the reading status, scan a book by ISBN into a shelf, give the title of a
  * scanned book that Open Library does not have, confirm the Open Library work of
- * another scanned title, see the movies of another integration on a shelf, lend a book with
+ * another scanned title, see the items of another integration on a shelf, lend a book with
  * a Home Keeper task, see the loan, connect Open Library and send a book that it
  * does not have, and open the card on a dashboard. `BEAT` pauses
  * let each step read in the video. The tour puts the seed back at the end.
@@ -141,10 +141,10 @@ test('record the Library walkthrough', async ({ browser }) => {
 
     // The same shelf also holds the items of another integration. Its delete counts them.
     await setShelfItems({ [shelf.id]: 12 });
-    await expect(tab.locator(`[data-shelf="${shelf.id}"] .hkl-shelf-label`)).toContainText('Home Keeper Movies: 12');
+    await expect(tab.locator(`[data-shelf="${shelf.id}"] .hkl-shelf-label`)).toContainText('Home Keeper Media: 12');
     await beat(page, 2);
     await tab.locator(`[data-k="ds-${shelf.id}"]`).click();
-    await expect(tab.getByRole('alertdialog')).toContainText('Home Keeper Movies');
+    await expect(tab.getByRole('alertdialog')).toContainText('Home Keeper Media');
     await beat(page, 2);
     await tab.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
 

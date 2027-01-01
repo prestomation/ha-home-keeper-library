@@ -1,9 +1,9 @@
 """The other integrations that keep items on the shelves of the library.
 
-A companion, such as a movie library, can keep its items on the same shelves as
-the books. It reads the locations with the ``list_locations`` service and changes
-them with the location services. It registers here so that the library knows what
-else is on a shelf::
+A companion, such as a library for movies and music, can keep its items on the
+same shelves as the books. It reads the locations with the ``list_locations``
+service and changes them with the location services. It registers here so that
+the library knows what else is on a shelf::
 
     from custom_components.home_keeper_library import shelf_users
 

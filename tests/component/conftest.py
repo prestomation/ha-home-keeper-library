@@ -133,7 +133,7 @@ def shelf_user(hass):
 
     def _register(counts: dict[str, int]) -> Any:
         return shelf_users.async_register_shelf_user(
-            hass, shelf_users.ShelfUser("my_movies", "My Movies", lambda: counts)
+            hass, shelf_users.ShelfUser("my_media", "My Media", lambda: counts)
         )
 
     return _register

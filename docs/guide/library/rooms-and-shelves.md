@@ -24,8 +24,8 @@ a shelf to [scan books](scan-books.md) into it.
 ## Items of another integration
 
 Other integrations can keep items in the same locations as the books. An example is a companion
-integration for movies. In the Library tab, each shelf shows the name of the integration and the
-number of its items on that shelf.
+integration for movies and music. In the Library tab, each shelf shows the name of the integration
+and the number of its items on that shelf.
 
 ![Shelves that show the number of items of
 another integration](../../images/shelves-shared-desktop.png)

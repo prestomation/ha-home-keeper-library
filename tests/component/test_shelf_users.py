@@ -9,7 +9,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from custom_components.home_keeper_library import shelf_users
 from custom_components.home_keeper_library.const import SIGNAL_STORE_CHANGED
 
-OTHER = {"domain": "my_movies", "name": "My Movies"}
+OTHER = {"domain": "my_media", "name": "My Media"}
 
 
 async def _shelf(call) -> dict:
@@ -28,7 +28,7 @@ async def test_a_shelf_with_other_items_needs_force(
     with pytest.raises(ServiceValidationError) as info:
         await call("delete_shelf", {"shelf_id": shelf["id"]})
     assert info.value.translation_key == "shelf_has_other_items"
-    assert info.value.translation_placeholders == {"count": "3", "names": "My Movies"}
+    assert info.value.translation_placeholders == {"count": "3", "names": "My Media"}
     await call("delete_shelf", {"shelf_id": shelf["id"], "force": True})
     assert setup_entry.runtime_data.store.state["shelves"] == {}
 
@@ -49,7 +49,7 @@ async def test_the_error_counts_the_copies_and_the_other_items(
     assert info.value.translation_placeholders == {
         "copies": "1",
         "count": "30",
-        "names": "My Movies",
+        "names": "My Media",
     }
 
 
@@ -60,12 +60,12 @@ async def test_an_unknown_count_needs_force(hass, setup_entry, call) -> None:
     shelf = await _shelf(call)
     book = (await call("add_book", {"title": "Dune", "lookup": False}))["book"]
     await call("add_copy", {"book_id": book["id"], "shelf_id": shelf["id"]})
-    user = shelf_users.ShelfUser("my_movies", "My Movies", broken)
+    user = shelf_users.ShelfUser("my_media", "My Media", broken)
     shelf_users.async_register_shelf_user(hass, user)
     with pytest.raises(ServiceValidationError) as info:
         await call("delete_shelf", {"shelf_id": shelf["id"]})
     assert info.value.translation_key == "shelf_items_unknown"
-    assert info.value.translation_placeholders == {"names": "My Movies"}
+    assert info.value.translation_placeholders == {"names": "My Media"}
     await call("delete_shelf", {"shelf_id": shelf["id"], "force": True})
 
 

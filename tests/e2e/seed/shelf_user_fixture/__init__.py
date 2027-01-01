@@ -30,7 +30,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         counts = dict(call.data["counts"])
         module.async_shelf_items_changed(hass)
 
-    user = module.ShelfUser(DOMAIN, "Home Keeper Movies", lambda: counts)
+    user = module.ShelfUser(DOMAIN, "Home Keeper Media", lambda: counts)
     entry.async_on_unload(module.async_register_shelf_user(hass, user))
     schema = vol.Schema({vol.Required("counts"): {str: int}})
     hass.services.async_register(DOMAIN, "set", _set, schema)

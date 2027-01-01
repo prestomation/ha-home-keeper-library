@@ -4,12 +4,12 @@ summary: How another integration keeps its items on the rooms, bookcases and she
 implements:
   - custom_components/home_keeper_library/shelf_users.py
 related: [store-models, confirm-dialog, events-api, people-privilege]
-source_hash: e630209e7269
+source_hash: 686e6b9031a4
 ---
 
 # Shared shelves
 
-A household with books and movies has 1 set of rooms and shelves. The library owns the
+A household with books and other media has 1 set of rooms and shelves. The library owns the
 locations. Another integration reads and changes them through the services of the library,
 stores the shelf id with its own items, and registers the number of its items here.
 
