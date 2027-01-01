@@ -14,6 +14,7 @@ the library knows what else is on a shelf::
                 domain="my_collection",
                 name="My Collection",
                 shelf_counts=lambda: {"<shelf id>": 3},
+                shelf_path="/home-keeper/my-collection/items;shelf={shelf_id}",
             ),
         )
     )
@@ -47,6 +48,8 @@ API_VERSION = 1
 MAX_NAME = 100
 _DATA_KEY = f"{DOMAIN}_shelf_users"
 _DOMAIN_RE = re.compile(r"[a-z0-9_]{1,64}")
+# 1 slash at the start and no backslash keep the link on this Home Assistant.
+_PATH_RE = re.compile(r"/(?!/)[^\\\s{}]*\{shelf_id\}[^\\\s{}]*")
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +63,9 @@ class ShelfUser:
     shelf_counts: Callable[[], Mapping[str, int]]
     """The number of items on each shelf, by shelf id. It runs in the event loop, so
     it reads memory only."""
+    shelf_path: str | None = None
+    """The page with the items of 1 shelf, as a path in Home Assistant. ``{shelf_id}``
+    is the place of the shelf id. The tab shows the number as a link to this page."""
 
 
 class ShelfUserRegistry:
@@ -77,6 +83,8 @@ class ShelfUserRegistry:
             raise ValueError(f"Invalid shelf user domain: {user.domain!r}")
         if not user.name.strip() or len(user.name) > MAX_NAME:
             raise ValueError(f"Invalid shelf user name: {user.name!r}")
+        if user.shelf_path is not None and not _PATH_RE.fullmatch(user.shelf_path):
+            raise ValueError(f"Invalid shelf user path: {user.shelf_path!r}")
         self._users[user.domain] = user
         self.changed()
 
@@ -93,7 +101,7 @@ class ShelfUserRegistry:
             self.on_change()
 
     def rows(self) -> list[dict[str, Any]]:
-        """``{domain, name, shelves, failed}`` of each integration, sorted by name.
+        """``{domain, name, shelf_path, shelves, failed}`` of each one, sorted by name.
 
         ``shelves`` holds only the shelves with 1 item or more. An integration whose
         count fails has ``failed: True`` and no shelves, so it cannot break the
@@ -119,6 +127,7 @@ class ShelfUserRegistry:
                 {
                     "domain": user.domain,
                     "name": user.name,
+                    "shelf_path": user.shelf_path,
                     "shelves": shelves,
                     "failed": failed,
                 }
@@ -148,8 +157,8 @@ def registry(hass: Any) -> ShelfUserRegistry:
 def async_register_shelf_user(hass: Any, user: ShelfUser) -> Callable[[], None]:
     """Register *user* and return the callable that removes it.
 
-    Raise ``ValueError`` for a bad domain or name. Call this in the event loop, and
-    give the result to ``entry.async_on_unload``.
+    Raise ``ValueError`` for a bad domain, name or path. Call this in the event loop,
+    and give the result to ``entry.async_on_unload``.
     """
     return registry(hass).register(user)
 

@@ -11,6 +11,7 @@ import {
   link,
   navBar,
   options,
+  otherItems,
   personDot,
   statusLabel,
   statusPill,
@@ -181,6 +182,7 @@ export function renderBooks(ctx: ViewCtx): string {
   const more = books.length > shown.length
     ? `<div class="hkl-more">${button(escapeHTML(t('books.show_more', { n: books.length - shown.length })), 'more', 'outline', 'data-k="more"')}</div>`
     : '';
+  const others = f.shelf ? otherItems(ctx.lib.shelfUsers, f.shelf) : '';
   const empty = !books.length
     ? `<div class="hkl-empty">${escapeHTML(ctx.lib.books.length ? t('books.no_match') : t('books.empty'))}</div>`
     : '';
@@ -205,7 +207,7 @@ export function renderBooks(ctx: ViewCtx): string {
       <button data-act="layout" data-value="rows" data-k="lay-rows" class="${f.view === 'rows' ? 'on' : ''}" aria-pressed="${f.view === 'rows'}" aria-label="${escapeHTML(t('books.layout_rows'))}" title="${escapeHTML(t('books.layout_rows'))}">${ICONS.rows}</button>
     </div>
   </div>
-  ${summaryLine(ctx, f, books.length)}
+  ${summaryLine(ctx, f, books.length)}${others && `<div class="hkl-others">${others}</div>`}
   ${empty}${list}${more}
   <div class="hkl-legend"><span><span class="hkl-ring ring-read" aria-hidden="true"></span>${escapeHTML(t('status.read'))}</span><span><span class="hkl-ring ring-reading" aria-hidden="true"></span>${escapeHTML(t('status.reading'))}</span></div>`;
 }

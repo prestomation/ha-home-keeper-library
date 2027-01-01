@@ -19,10 +19,17 @@ def test_rows_are_sorted_and_hold_only_shelves_with_items() -> None:
     reg.register(_user("z_games", "A Games", s1=1))
     reg.register(_user(s1=2, s2=0, s3=-1))
     assert reg.rows() == [
-        {"domain": "z_games", "name": "A Games", "shelves": {"s1": 1}, "failed": False},
+        {
+            "domain": "z_games",
+            "name": "A Games",
+            "shelf_path": None,
+            "shelves": {"s1": 1},
+            "failed": False,
+        },
         {
             "domain": "my_media",
             "name": "My Media",
+            "shelf_path": None,
             "shelves": {"s1": 2},
             "failed": False,
         },
@@ -58,7 +65,13 @@ def test_a_failed_count_is_marked_and_logged_once(caplog) -> None:
     with caplog.at_level(logging.ERROR):
         rows = reg.rows()
         reg.rows()
-    assert rows[0] == {"domain": "bad", "name": "Bad", "shelves": {}, "failed": True}
+    assert rows[0] == {
+        "domain": "bad",
+        "name": "Bad",
+        "shelf_path": None,
+        "shelves": {},
+        "failed": True,
+    }
     assert rows[1]["shelves"] == {"s1": 1}
     assert caplog.messages == ["Cannot count the shelf items of bad"]
     fails = False
@@ -126,3 +139,34 @@ def test_the_registry_stays_on_hass_data() -> None:
     assert calls == [1]
     remove()
     assert reg.rows() == [] and calls == [1, 1]
+
+
+def test_the_path_of_a_shelf_is_in_the_row() -> None:
+    reg = su.ShelfUserRegistry()
+    for path in ("/{shelf_id}", "/home-keeper/media/items;shelf={shelf_id}?a=1"):
+        reg.register(su.ShelfUser("my_media", "My Media", dict, path))
+        assert reg.rows()[0]["shelf_path"] == path
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "",
+        "/media",
+        "media/{shelf_id}",
+        "//host/{shelf_id}",
+        "https://host/{shelf_id}",
+        "javascript:alert({shelf_id})",
+        "/\\host/{shelf_id}",
+        "/a b/{shelf_id}",
+        "/{other}/{shelf_id}",
+        "/{shelf_id}/{shelf_id}",
+        "/{shelf_id}\n",
+    ],
+)
+def test_a_bad_path_is_refused(path: str) -> None:
+    reg = su.ShelfUserRegistry()
+    with pytest.raises(ValueError) as info:
+        reg.register(su.ShelfUser("my_media", "My Media", dict, path))
+    assert str(info.value) == f"Invalid shelf user path: {path!r}"
+    assert reg.rows() == []

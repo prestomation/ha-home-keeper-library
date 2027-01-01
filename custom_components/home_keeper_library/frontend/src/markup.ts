@@ -2,7 +2,7 @@
 // and escapes every user value.
 
 import { t } from './i18n';
-import type { Book, Lib, Person, ReadingStatus } from './types';
+import type { Book, Lib, Person, ReadingStatus, ShelfUser } from './types';
 import type { LibraryApi } from './api';
 import { COVER_SIGN_SECONDS, coverColors, CoverUrls, escapeHTML, initials, type TabRoute } from './utils';
 
@@ -29,6 +29,22 @@ export const ICONS = {
 /** The full panel href of a tab path, for a real link. */
 export function href(path: string): string {
   return `${TAB_BASE}${path}`;
+}
+
+/**
+ * The number of items that each other integration keeps on a shelf. The panel opens the
+ * link to the tab of the other integration with no page load.
+ */
+export function otherItems(users: ShelfUser[], shelfId: string): string {
+  return users
+    .filter((u) => (u.shelves[shelfId] ?? 0) > 0)
+    .map((u) => {
+      const text = escapeHTML(`${u.name}: ${u.shelves[shelfId]}`);
+      if (!u.shelf_path) return `<span class="hkl-muted">${text}</span>`;
+      const path = u.shelf_path.replace('{shelf_id}', encodeURIComponent(shelfId));
+      return `<a href="${escapeHTML(path)}" data-k="ou-${escapeHTML(`${u.domain}-${shelfId}`)}">${text}</a>`;
+    })
+    .join('');
 }
 
 /** A link inside the tab. The click goes through `host.navigate`. */

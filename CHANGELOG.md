@@ -11,7 +11,7 @@ is the single source of truth (see `RELEASE.md`).
 
 - **[Shared shelves](https://prestomation.github.io/ha-home-keeper-library/docs/guide/rooms-and-shelves).**
   Another integration can now keep its items on the shelves of the library. Each shelf shows
-  their number, and a delete counts them before it asks.
+  their number with a link to them, and a delete counts them before it asks.
 
 ## [0.5.0b2] - 2026-11-30
 

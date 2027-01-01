@@ -246,6 +246,7 @@ button { font: inherit; color: inherit; }
 .hkl-board { height: 8px; border-radius: 2px; background: var(--hkl-wood); }
 .hkl-shelf-label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; padding-top: 6px; }
 .hkl-shelf-name { font-weight: 500; }
+.hkl-others { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 
 /* Scan */
 .hkl-scan { display: flex; flex-direction: column; gap: 0; max-width: 560px; width: 100%; margin: 0 auto; background: var(--hkl-surface); border: 1px solid var(--hkl-divider); border-radius: var(--hkl-radius); overflow: hidden; }

@@ -72,6 +72,9 @@ async function sharedShelves(page: Page, width: string): Promise<void> {
   await expect(tab.locator('.hkl-shelf-label').first()).toContainText('Home Keeper Media: 12');
   await shot(page, `shelves-shared-${width}`);
   await confirmShot(page, `confirm-shelf-shared-${width}`, () => tab.locator('[data-act="delete-shelf"]').first().click());
+  const books = await openTab(page, `/books;shelf=${shelves[0].id}`);
+  await expect(books.locator('.hkl-others')).toHaveText('Home Keeper Media: 12');
+  await shot(page, `shelf-books-shared-${width}`);
   await setShelfItems({});
 }
 

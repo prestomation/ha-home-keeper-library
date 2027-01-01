@@ -150,6 +150,8 @@ export interface Me {
 export interface ShelfUser {
   domain: string;
   name: string;
+  /** The page with the items of 1 shelf. `{shelf_id}` is the place of the id. */
+  shelf_path: string | null;
   shelves: Record<string, number>;
   /** The integration cannot give its counts now. */
   failed?: boolean;

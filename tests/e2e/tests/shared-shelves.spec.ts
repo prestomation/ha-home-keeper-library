@@ -24,6 +24,14 @@ test.describe('shared shelves', { tag: '@responsive' }, () => {
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     expect((await adminState()).shelves.some((s: { id: string }) => s.id === shelf.id)).toBe(true);
 
+    // The link opens the page of the other integration with no page load.
+    await page.evaluate(() => Object.assign(window, { hklSamePage: true }));
+    await label.getByRole('link', { name: 'Home Keeper Media: 12' }).click();
+    await expect(page).toHaveURL(/\/home-keeper\/appliances/);
+    expect(await page.evaluate(() => (window as unknown as { hklSamePage?: boolean }).hklSamePage)).toBe(true);
+    await page.goBack();
+    await expect(label).toContainText('Home Keeper Media: 12');
+
     await setShelfItems({});
     await expect(label).not.toContainText('Home Keeper Media');
   });

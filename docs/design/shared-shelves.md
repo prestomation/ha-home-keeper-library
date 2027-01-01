@@ -4,7 +4,7 @@ summary: How another integration keeps its items on the rooms, bookcases and she
 implements:
   - custom_components/home_keeper_library/shelf_users.py
 related: [store-models, confirm-dialog, events-api, people-privilege]
-source_hash: 686e6b9031a4
+source_hash: 0b55b6a9d90a
 ---
 
 # Shared shelves
@@ -29,21 +29,30 @@ stores the shelf id with its own items, and registers the number of its items he
 
 ## Design
 
-`shelf_users.ShelfUser` is a frozen dataclass: `domain`, `name` and `shelf_counts`, a callable
-that returns the number of items by shelf id. `shelf_users.async_register_shelf_user` adds it
-to the `ShelfUserRegistry` on `hass.data` and returns a callable that removes it. The registry
-stays for the Home Assistant run, so the order of the setups does not matter and a reload of
-the library keeps it. A second registration of a domain replaces the first.
+`shelf_users.ShelfUser` is a frozen dataclass: `domain`, `name`, `shelf_counts` and `shelf_path`.
+`shelf_counts` is a callable that returns the number of items by shelf id. `shelf_path` is an
+optional path in Home Assistant with the place `{shelf_id}`.
 
-`ShelfUserRegistry.rows` calls each `shelf_counts` and gives `{domain, name, shelves, failed}`.
+`shelf_users.async_register_shelf_user` adds the user to the `ShelfUserRegistry` on `hass.data`
+and returns a callable that removes it. The registry stays for the Home Assistant run, so the
+order of the setups does not matter and a reload of the library keeps it. A second registration of
+a domain replaces the first.
+
+`ShelfUserRegistry.rows` calls each `shelf_counts` and gives
+`{domain, name, shelf_path, shelves, failed}`.
 These surfaces read it:
 
 - `LibraryStore.delete_shelf` raises `shelf_has_other_items` with no `force`, or
   `shelf_has_copies_and_items` if the shelf also has copies. A room or a bookcase with shelves
   needs `force` in any case.
-- `list_locations` has `other_items` for each shelf, a list of `{domain, name, count}`.
-- `get_state` has `shelf_users`, the rows as they are. The tab shows the counts on each shelf
-  and in the 3 delete dialogs.
+- `list_locations` has `other_items` for each shelf, a list of `{domain, name, count}`. It also
+  has `books`, the number that the tab shows, so another integration can show the same one.
+- `get_state` has `shelf_users`, the rows as they are. The tab shows the counts on each shelf,
+  above the book list of 1 shelf and in the 3 delete dialogs.
+
+A count with a `shelf_path` is a normal link. `host.navigate` opens only pages of its own tab, and
+the Home Keeper panel opens a link to another tab with no page load. `register` refuses a path that
+could leave this Home Assistant.
 
 After a forced delete, the other integration hears `shelf_removed` and moves its items to no
 shelf.
@@ -72,5 +81,5 @@ log has the first failure of each integration.
 
 - The import path `custom_components.home_keeper_library.shelf_users`, the fields of
   `ShelfUser`, `async_register_shelf_user`, `async_shelf_items_changed` and `API_VERSION`.
-- `other_items` in the reply of `list_locations`, and the error keys `shelf_has_other_items`,
-  `shelf_has_copies_and_items` and `shelf_items_unknown`.
+- `books` and `other_items` in the reply of `list_locations`.
+- The error keys `shelf_has_other_items`, `shelf_has_copies_and_items` and `shelf_items_unknown`.

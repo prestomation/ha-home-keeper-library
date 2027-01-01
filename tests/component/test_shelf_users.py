@@ -121,7 +121,12 @@ async def test_each_user_reads_the_counts(
         await client.send_json({"id": 1, "type": "home_keeper_library/get_state"})
         state = (await client.receive_json())["result"]
         assert state["shelf_users"] == [
-            {**OTHER, "shelves": {shelf["id"]: 2}, "failed": False}
+            {
+                **OTHER,
+                "shelf_path": None,
+                "shelves": {shelf["id"]: 2},
+                "failed": False,
+            }
         ]
     remove()
     reply = await call("list_locations")
@@ -156,3 +161,17 @@ async def test_a_changed_count_reaches_an_open_tab_after_a_reload(
     assert await hass.config_entries.async_unload(setup_entry.entry_id)
     assert shelf_users.registry(hass).on_change is None
     shelf_users.async_shelf_items_changed(hass)
+
+
+async def test_list_locations_counts_books_and_copies(hass, setup_entry, call) -> None:
+    shelf = await _shelf(call)
+    book = (await call("add_book", {"title": "Dune"}))["book"]
+    for _ in range(2):
+        data = {"book_id": book["id"], "shelf_id": shelf["id"]}
+        await call("add_copy", data)
+    reply = await call("list_locations", {}, as_="user")
+    row = reply["rooms"][0]["bookcases"][0]["shelves"][0]
+    assert (row["books"], row["copies"]) == (1, 2)
+    await call("delete_book", {"book_id": book["id"]})
+    row = (await call("list_locations"))["rooms"][0]["bookcases"][0]["shelves"][0]
+    assert (row["books"], row["copies"]) == (0, 0)
