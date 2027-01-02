@@ -21,9 +21,10 @@ Set your reading status in **Reading status**:
 - **Did not finish**
 
 **Reading** with no start date sets the start date to today. **Read** with no finished
-date sets the finished date to today, and adds 1 to the read count. A wrong **Read** has no
-effect on the count if you select the correct status on the same day, because the library then
-clears the finished date. The date of an earlier reading is also gone, so type it again.
+date sets the finished date to today, and adds 1 to the read count.
+
+You can correct a wrong **Read** on the same day: select the correct status. The finished date
+is then empty, also for a book that you finished before.
 
 The count of the books read this year keeps a finished book if you later select
 **Want to read** or **Reading** for it.
