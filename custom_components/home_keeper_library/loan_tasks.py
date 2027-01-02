@@ -252,8 +252,8 @@ class Deletions:
         A call of the library can still run, so its tasks stay in ``own``.
         """
         self.refused.clear()
-        self.replaced.clear()
-        self._done.clear()
+        self.replaced = {}
+        self._done = set()
 
     def listed(
         self, loans: dict[str, dict[str, Any]], tasks: list[dict[str, Any]]

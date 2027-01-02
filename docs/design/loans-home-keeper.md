@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: 03324f1f7e6e
+source_hash: 07d64c97fca8
 ---
 
 # Loans and Home Keeper tasks
