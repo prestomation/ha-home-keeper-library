@@ -70,6 +70,15 @@ is the single source of truth (see `RELEASE.md`).
 - **Delete confirmations.** Each delete, remove, disconnect and import now asks first in 1 dialog.
   The dialog names the item and counts what goes with it, and Cancel is the default.
 
+## [0.4.1] - 2027-01-02
+
+### Fixed
+
+- **Imported books not displayed.** If you import books from Goodreads, the Books page could look
+  empty, because Goodreads marks almost all books as not owned and the page shows only owned books.
+  Now the page shows all your books if none is marked as owned, and it tells you how many books are
+  hidden if a filter hides some. (Fixes #105)
+
 ## [0.4.0] - 2026-10-25
 
 ### Added

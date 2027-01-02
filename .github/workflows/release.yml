@@ -2,9 +2,9 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
   workflow_dispatch:
     inputs:
       notify_dry_run:
@@ -68,18 +68,23 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "Will release v$VERSION"
 
-      # Only a push to main, or a dispatch on main that is not a dry run, may tag,
-      # publish a release and deploy the docs. Without this gate, a notify dry run
-      # on another branch would tag and publish that branch head as a real release.
+      # Only a push to main or to release/X.Y, or a dispatch there that is not a dry run,
+      # may tag, publish a release and deploy the docs. Without this gate, a notify dry
+      # run on another branch would tag and publish that branch head as a real release.
+      # The branch release/X.Y publishes only a patch, X.Y.Z with Z above 0 (RELEASE.md).
       - name: Decide whether this run publishes
         id: publish
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           DRY_RUN: ${{ inputs.notify_dry_run }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
           PUBLISH=false
-          if [ "$REF" = "refs/heads/main" ]; then
+          SERIES="${REF#refs/heads/release/}"
+          if [ "$REF" = "refs/heads/main" ] ||
+             { [[ "$REF" =~ ^refs/heads/release/[0-9]+\.[0-9]+$ ]] &&
+               [[ "$VERSION" =~ ^"$SERIES"\.[1-9][0-9]*$ ]]; }; then
             if [ "$EVENT" = "push" ]; then
               PUBLISH=true
             elif [ "$EVENT" = "workflow_dispatch" ] && [ "$DRY_RUN" != "true" ]; then
