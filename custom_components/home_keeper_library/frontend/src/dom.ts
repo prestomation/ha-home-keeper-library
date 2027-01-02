@@ -48,13 +48,17 @@ export function replaceKeeping(container: HTMLElement, html: string, keep: strin
   return true;
 }
 
+export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
 /**
- * Whether *control* still shows its stored value. A browser can show another text than the
- * stored one, such as a text with 2 lines in a field of 1 line, so a new control shows it too.
+ * Whether *control* still has the value of its markup. A save must not send such a field: the
+ * record can have a newer value, from another user or from a lookup, and a field can show less
+ * than the record has. A browser shows a text with 2 lines in 1 line, so a new control does too.
  */
-export function isUnchanged(control: HTMLInputElement | HTMLTextAreaElement): boolean {
-  const fresh = control.cloneNode() as typeof control;
-  fresh.value = control.defaultValue;
+export function isUnchanged(control: Control): boolean {
+  if (control instanceof HTMLInputElement && control.type === 'checkbox') return control.checked === control.defaultChecked;
+  const fresh = control.cloneNode(true) as Control;
+  if (!(control instanceof HTMLSelectElement)) fresh.value = control.defaultValue;
   return control.value === fresh.value;
 }
 
@@ -84,8 +88,9 @@ export function readNumber(input: HTMLInputElement, message: string): number | n
 
 /**
  * Set *html* into *container* and give the focus back to the same control. The
- * focused text field also keeps its value, so a render that a store change or a
- * camera error starts does not remove what the user is typing. If *keep* is a
+ * focused text field also keeps the text that the user typed, so a render that a store change
+ * or a camera error starts does not remove it. A field with no change gets the new value, so a
+ * later save cannot send the old one. If *keep* is a
  * selector, the element that matches it stays in the page (`replaceKeeping`).
  */
 export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: string, keep?: string): void {
@@ -95,10 +100,10 @@ export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: 
   let sel: [number | null, number | null] | null = null;
   let typed: string | null = null;
   if (inside && active instanceof HTMLInputElement && TEXT_TYPES.includes(active.type)) {
-    typed = active.value;
+    typed = isUnchanged(active) ? null : active.value;
     if (['text', 'search'].includes(active.type)) sel = [active.selectionStart, active.selectionEnd];
   } else if (inside && active instanceof HTMLTextAreaElement) {
-    typed = active.value;
+    typed = isUnchanged(active) ? null : active.value;
   }
   if (!keep || !replaceKeeping(container, html, keep)) container.innerHTML = html;
   if (!key) return;

@@ -12,8 +12,9 @@ is the single source of truth (see `RELEASE.md`).
 - **Price and number fields.** You can type a price as 1,234.50 or 1.234,50. If a price, a page
   count, the times read or a yearly goal is not a number, you see a message and the old number stays.
 - **Series numbers.** A series number can have letters or a comma.
-- **Unchanged form fields.** A save of a book or a copy changes only the fields that you edit. An
-  author or a subject with a comma, such as "King, Stephen", stays 1 name.
+- **Unchanged form fields.** A save of a book or a copy changes only the fields that you edit,
+  and keeps what another user or Open Library added. An author with a comma, such as "King, Stephen",
+  stays 1 name.
 - **Deleted loan tasks.** If you delete the task of a loan, the library no longer adds it again.
 - **Double to-do items.** A book no longer gets a second to-do item when a list answers late or the
   library reloads.

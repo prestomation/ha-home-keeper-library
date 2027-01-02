@@ -5,7 +5,7 @@
 // comes from `get_state`, which the backend projects for a non-admin user.
 
 import { errorText, LibraryApi } from './api';
-import { renderKeepFocus } from './dom';
+import { isUnchanged, renderKeepFocus } from './dom';
 import { formatAgo, formatNumber, setLanguage, t, tn } from './i18n';
 import { cover, personDot, statusLabel, wireCovers } from './markup';
 import { TOKENS } from './styles';
@@ -367,7 +367,8 @@ export class HomeKeeperLibraryCard extends HTMLElement {
       return;
     }
     this._pageFor = null;
-    await this._setReading(bookId, { page });
+    if (isUnchanged(input)) this._render();
+    else await this._setReading(bookId, { page });
   }
 }
 

@@ -308,17 +308,12 @@ describe('book detail', () => {
     const dlg = el.shadowRoot.getElementById('dlg');
     dlg.querySelector('[name="authors"]').value = 'Frank Herbert, Someone Else';
     dlg.querySelector('[name="isbn"]').value = '0-441-47812-3';
-    dlg.querySelector('[name="series_name"]').value = 'Dune';
-    dlg.querySelector('[name="series_number"]').value = '1';
     dlg.querySelector('[data-k="d-submit"]').click();
     await flush();
     expect(fake.calls('update_book')[0]).toMatchObject({
       book_id: id,
-      title: 'Dune',
       authors: ['Frank Herbert', 'Someone Else'],
       isbn13: '9780441478125',
-      series: { name: 'Dune', number: '1' },
-      pages: 688,
     });
     expect(dlg.innerHTML).toBe('');
   });
@@ -367,8 +362,8 @@ describe('book detail', () => {
     }
     value.value = '1.234,50';
     await submit();
-    // The price did not change, so it is the stored number.
-    expect(fake.calls('update_copy')[0]).toMatchObject({ copy_id: copy.id, price: 1.234, value: 1234.5 });
+    // The price did not change, so 1.234 is no bad text, and the form does not send it.
+    expect(fake.calls('update_copy')[0]).toEqual({ type: 'home_keeper_library/update_copy', copy_id: copy.id, value: 1234.5 });
     expect(dlg.innerHTML).toBe('');
   });
 
@@ -444,6 +439,7 @@ describe('book detail', () => {
     await mount(`/books/${bookId(state, 'Dune')}`, { replies: { update_book: () => new Promise((r) => (finish = r)) } });
     $('[data-k="edit-book"]').click();
     const dlg = el.shadowRoot.getElementById('dlg');
+    dlg.querySelector('[name="title"]').value = 'New';
     dlg.querySelector('[data-k="d-submit"]').click();
     await flush();
     expect(dlg.querySelector('[data-k="d-submit"]').disabled).toBe(true);
