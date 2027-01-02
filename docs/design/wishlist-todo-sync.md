@@ -8,7 +8,7 @@ implements:
   - custom_components/home_keeper_library/pass_runner.py
   - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: bde2e8e377ca
+source_hash: 04c9acb9ca32
 ---
 
 # Wishlist and to-do sync
@@ -57,7 +57,7 @@ document, the items of each list, the summary template and the time, and returns
 - the `add_item` service of the `todo` domain returns no uid, so a later pass binds the
   new item: an open item with the same summary that no other book holds. Until then,
   `todo_uid` is None, `todo_summary` has the text of the item, and the sync does not add the
-  item a second time. An item that no read finds is gone, and `buy` turns off;
+  item a second time;
 - a call that fails, needs too long or is cancelled can still add the item. So
   `wishlist.begin_add` writes the link with `todo_late` before the call. A call that works removes
   `todo_late`. If a late item is gone, `buy` stays on, and the sync adds the item again;
@@ -94,9 +94,10 @@ The rule is the one of the to-do sync of Home Keeper, so keep both the same.
   not have them. The issue goes away when the items come back. A new item in the question makes an
   ignored issue show again.
 - **Put them back** adds a new item. `todo_replaces` has the uids of the earlier items (5 at most).
-  If one comes back, the sync removes it.
-- An item that no read found gets no question. It comes again after `wishlist.UNSEEN_SECONDS`
-  (1 day).
+  If one comes back, the sync removes it. If one comes back completed, the book is bought. If the
+  list shows an earlier item and not the new one for 10 minutes, the book takes the earlier one.
+- An item that no read found has proof only from the other items of the list. With no proof, `buy`
+  stays on with no question, and the item comes again after `wishlist.UNSEEN_SECONDS` (1 day).
 
 ### Sync
 

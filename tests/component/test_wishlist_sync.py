@@ -617,3 +617,30 @@ async def test_a_refresh_shows_the_item_again(
     await _set_items(hass, todo_list, [])
     await _sweep(hass, freezer)
     assert emma()["buy"] is True and _open(hass, todo_list) == ["Emma"]
+
+
+async def test_an_answer_follows_a_list_with_another_entity_id(
+    hass, setup_entry, lost, question, todo_list
+) -> None:
+    answer = await question()
+    er.async_get(hass).async_update_entity(todo_list, new_entity_id="todo.to_buy")
+    await _settle(hass)
+    (issue,) = _issues(hass)
+    assert issue.data == {"entity_id": "todo.to_buy"}
+    await answer("buy_off")
+    assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False}
+    assert _issues(hass) == []
+
+
+async def test_buy_off_answers_the_question_while_the_list_is_away(
+    hass, setup_entry, call, lost, todo_list
+) -> None:
+    entity = _list(hass, todo_list)
+    entity._attr_available = False
+    entity.async_write_ha_state()
+    await _settle(hass)
+    assert len(_issues(hass)) == 1
+    for book_id in setup_entry.runtime_data.store.state["books"]:
+        await call("update_wishlist", {"book_id": book_id, "buy": False})
+    await _settle(hass)
+    assert _issues(hass) == []

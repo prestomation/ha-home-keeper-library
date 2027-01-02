@@ -45,6 +45,8 @@ class TodoList:
         self.times_out = False
         # The same for the next call only, and its item is lost.
         self.loses_one = False
+        # A person deletes the next new item at once. The call worked.
+        self.deletes_one = False
         self.arriving: list[dict[str, Any]] = []
         # The uids of items that the list does not show, and an old answer that it
         # gives until someone asks it to read its server again.
@@ -187,6 +189,10 @@ class Wishlist(RuleBasedStateMachine):
             todo.loses_one = False
             todo.arriving.pop()
             return False
+        if todo.deletes_one:
+            todo.deletes_one = False
+            todo.arriving.pop()
+            return True
         if todo.times_out:
             return False
         todo.arrive()
@@ -414,11 +420,7 @@ class Wishlist(RuleBasedStateMachine):
     def an_item_goes_away_before_a_read_finds_it(
         self, book_id: str, index: int
     ) -> None:
-        """Another user deletes the new item at once. The book does not wait for it.
-
-        If other items of ours are also gone at that time, nothing says that the list
-        works. Then the book goes on the list again.
-        """
+        """Another user deletes the new item at once. The list shows its other items."""
         self._wait()
         if self.state["books"][book_id]["wishlist"] is not None:
             return
@@ -426,21 +428,30 @@ class Wishlist(RuleBasedStateMachine):
         person_id = next((p for p, n in self.selected.items() if n == name), None)
         if person_id is None:
             return
-        todo = self.lists[name]
-        before = list(todo.items)
-        alone = not any(
-            book["wishlist"] and book["wishlist"]["todo_entity"] == name
-            for book in self.state["books"].values()
-        )
-        todo.empty = True
+        self.lists[name].deletes_one = True
         self.wish(book_id, person_id, True, False)
-        todo.items = before
-        todo.empty = False
-        self._sync()
-        if alone:
-            self.expected[book_id] = (False, False)
+        self.lists[name].deletes_one = False
+        self.expected[book_id] = (False, self.expected[book_id][1])
         self.now += w.ABSENT_SECONDS
         self._sync()
+
+    @precondition(lambda self: self.lists)
+    @rule(book_id=BOOKS, index=PICK, times=st.integers(1, 100))
+    def a_list_hides_a_new_item_for_hours(
+        self, book_id: str, index: int, times: int
+    ) -> None:
+        """It is empty by mistake, but it takes the item. Nobody removed the item."""
+        self._wait()
+        name = sorted(self.lists)[index % len(self.lists)]
+        person_id = next((p for p, n in self.selected.items() if n == name), None)
+        if self.state["books"][book_id]["wishlist"] is not None or person_id is None:
+            return
+        self.lists[name].empty = True
+        self.wish(book_id, person_id, True, False)
+        for _ in range(3):
+            self.now += w.ABSENT_SECONDS * times / 3
+            self._sync()
+        self.each_list_has_what_to_buy()
 
     @rule(book_id=BOOKS, person_id=PEOPLE, times_out=st.booleans())
     def a_title_changes_before_a_read_finds_the_item(
@@ -528,7 +539,17 @@ class Wishlist(RuleBasedStateMachine):
         restarts=st.booleans(),
         some=st.booleans(),
         then=st.sampled_from(
-            ["nothing", "buy_off", "put_back", "put_back_removed", "leave", "by_hand"]
+            [
+                "nothing",
+                "buy_off",
+                "put_back",
+                "put_back_removed",
+                "put_back_completed",
+                "put_back_restored",
+                "put_back_leave",
+                "leave",
+                "by_hand",
+            ]
         ),
         hides_new=st.booleans(),
     )
@@ -553,7 +574,8 @@ class Wishlist(RuleBasedStateMachine):
         }
         if len(ours) < 2:
             return
-        todo.hidden = {item["uid"] for item in todo.items}
+        known = {item["uid"] for item in todo.items}
+        todo.hidden = set(known)
         self._sync()
         if milk:
             # A list that lost its items can still take new ones.
@@ -590,6 +612,21 @@ class Wishlist(RuleBasedStateMachine):
             todo.empty = hides_new
             self._sync()
             assert not self.ask
+            if then == "put_back_completed":
+                # A person ticks the items on a phone, and then the list works again.
+                for item in todo.items:
+                    if item["uid"] in gone:
+                        item["status"] = "completed"
+                for book_id in gone.values():
+                    self.expected[book_id] = (False, True)
+                todo.hidden, todo.empty = set(), False
+            elif then == "put_back_restored":
+                # The list goes back to its old items, and loses the new ones.
+                todo.items = [i for i in todo.items if i["uid"] in known]
+                todo.hidden, todo.empty = set(), False
+            elif then == "put_back_leave":
+                self._leave(min(gone.values()))
+                todo.hidden, todo.empty = set(), False
         for _ in range(4):
             self._sync()
             self.now += w.ABSENT_SECONDS

@@ -116,11 +116,14 @@ class WishlistSync(PassRunner):
         self._absent: dict[tuple[str, str], float] = {}
         self._shown: dict[tuple[str, str], set[str]] = {}
         self._seen: dict[str, set[str]] = {}
+        self._unseen: set[tuple[str, str]] = set()
         # The items that the user has a question about, the items in the open issue of
         # each list, and the answer for each item until the next pass.
         self._ask: set[tuple[str, str]] = set()
         self._issues: dict[str, set[tuple[str, str]]] = {}
         self._answers: dict[tuple[str, str], bool] = {}
+        # The new entity id of each list that got one, for a question that is open.
+        self._renamed: dict[str, str] = {}
 
     @callback
     def async_start(self) -> None:
@@ -158,9 +161,20 @@ class WishlistSync(PassRunner):
     async def _on_list_rename(self, event: Event[Any]) -> None:
         # A pass that runs now writes the old id first.
         async with self._lock:
-            await self._coordinator.store.rename_wishlist_list(
-                event.data["old_entity_id"], event.data["entity_id"]
-            )
+            old, new = event.data["old_entity_id"], event.data["entity_id"]
+            self._renamed.pop(new, None)
+            self._renamed[old] = new
+
+            def key(item: tuple[str, str]) -> tuple[str, str]:
+                return (new, item[1]) if item[0] == old else item
+
+            self._absent = {key(k): v for k, v in self._absent.items()}
+            self._shown = {key(k): v for k, v in self._shown.items()}
+            self._seen = {key((k, ""))[0]: v for k, v in self._seen.items()}
+            self._answers = {key(k): v for k, v in self._answers.items()}
+            self._ask = set(map(key, self._ask))
+            self._unseen = set(map(key, self._unseen))
+            await self._coordinator.store.rename_wishlist_list(old, new)
 
     async def _read(self, entity_id: str) -> list[dict[str, Any]] | None:
         state = self._hass.states.get(entity_id)
@@ -264,7 +278,9 @@ class WishlistSync(PassRunner):
         # Before it does what the user said, it looks 1 last time. An answer that comes
         # during the reads waits for the next pass, which does that.
         answers = dict(self._answers)
-        refresh = lists_to_refresh(self._absent, now=now, asked=self._ask)
+        refresh = lists_to_refresh(
+            self._absent, now=now, asked=self._ask, unseen=self._unseen
+        )
         refresh |= {entity_id for entity_id, _ in answers}
         lists = {
             entity_id: await self._read_list(entity_id, refresh=entity_id in refresh)
@@ -288,6 +304,7 @@ class WishlistSync(PassRunner):
             answers=answers,
         )
         self._absent, self._shown, self._seen = plan.absent, plan.shown, plan.read
+        self._unseen = plan.unseen
         usable = todo_lists(self._hass)
         plan.keep([op for op in plan.calls(usable) if await self._call(plan, op)])
         if self._stopped:
@@ -352,7 +369,12 @@ class WishlistSync(PassRunner):
         Only for the items that are still gone in a new answer of the list. An item that
         went while the question was on the screen gets its own question.
         """
-        self._answers |= dict.fromkeys(keys, buy_off)
+        asked = {key for now in self._issues.values() for key in now}
+        for entity_id, item in keys:
+            # The list can have another entity id since the question was opened.
+            while (entity_id, item) not in asked and entity_id in self._renamed:
+                entity_id = self._renamed[entity_id]
+            self._answers[(entity_id, item)] = buy_off
         await self.async_run()
 
     @callback

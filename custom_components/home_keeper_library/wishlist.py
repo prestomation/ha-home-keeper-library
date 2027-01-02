@@ -98,9 +98,13 @@ class RemoveOp:
 
 @dataclass(frozen=True)
 class BoughtOp:
-    """The item of a book is completed: mark the book bought."""
+    """The item of a book is completed: mark the book bought.
+
+    With *earlier*, it is an earlier item, so the item of the book becomes an orphan.
+    """
 
     book_id: str
+    earlier: bool = False
 
 
 @dataclass(frozen=True)
@@ -166,6 +170,8 @@ class SyncPlan:
     read: dict[str, set[str]] = field(default_factory=dict, compare=False)
     #: The items that the caller must ask the user about.
     ask: set[tuple[str, str]] = field(default_factory=set)
+    #: The items that no read found, and that come again only after a day.
+    unseen: set[tuple[str, str]] = field(default_factory=set)
     #: The wishlist entry of each book at the time of the plan. It is no step.
     entries: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
 
@@ -377,6 +383,12 @@ def plan_sync(
         # The title of the book can change before a read finds the added item.
         summary = entry.get("todo_summary") or book_summary(book, template)
         item = _find(items, uid)
+        old_items = [_find(items, old) for old in entry.get("todo_replaces", ())]
+        earlier_items = [old for old in old_items if old is not None]
+        if target == entity_id and not all(map(_is_open, earlier_items)):
+            # A person completed it while the list did not show it.
+            plan.bought.append(BoughtOp(book_id, earlier=True))
+            continue
         if item is None and (not uid or target == entity_id):
             # A known item can get another uid, or a person adds it to the list again.
             # A book with no item takes an orphan back. An added item is not an orphan.
@@ -388,16 +400,26 @@ def plan_sync(
                     plan.binds.append(BindOp(book_id, entity_id, found, replaces))
                 uid = found
                 item = _find(items, uid)
+            elif (
+                earlier_items
+                and target == entity_id
+                and now - absent.get(key, now) >= ABSENT_SECONDS
+            ):
+                # The list shows the earlier item and lost the new one.
+                uid, item = earlier_items[0]["uid"], earlier_items[0]
+                replaces = tuple(old for old in _replaces(entry) if old != uid)
+                plan.binds.append(BindOp(book_id, entity_id, uid, replaces))
         if linked and item is None:
             gone_items[entity_id] += 1
         if target != entity_id:
             plan.unbinds.append(UnbindOp(book_id, uid))
         elif item is not None:
-            for old in entry.get("todo_replaces", ()):
-                # An earlier item came back, and the book has a new one.
-                old_item = _find(items, old)
-                if old_item is not None and _is_open(old_item):
-                    plan.removes.append(RemoveOp(entity_id, old))
+            # An earlier item came back, and the book has a new one.
+            plan.removes += [
+                RemoveOp(entity_id, old["uid"])
+                for old in earlier_items
+                if old["uid"] != uid
+            ]
             if not _is_open(item):
                 plan.bought.append(BoughtOp(book_id))
             elif entry.get("todo_gone"):
@@ -468,8 +490,11 @@ def _plan_missing(
     """Plan the steps for the missing items of 1 list (see :class:`_Missing`)."""
     # If 1 item has no proof or waits for an answer, nothing on this list is proof: an
     # item that came in the loss can be in the last read before another one went.
-    waits = any(row.entry.get("todo_gone") for row in rows) or (
-        gone_items > 1 and any(not plan.shown[row.key] for row in rows)
+    # An item that no read found has no proof that its add landed.
+    waits = any(
+        row.entry.get("todo_gone")
+        or (not plan.shown[row.key] and (gone_items > 1 or not row.entry["todo_uid"]))
+        for row in rows
     )
     for row in rows:
         if not waits:
@@ -480,6 +505,7 @@ def _plan_missing(
             plan.marks.append(MarkOp(row.book_id, gone=True))
         if not row.entry.get("todo_uid"):
             # No read found this item, so it can be late. There is no question for it.
+            plan.unseen.add(row.key)
             if away(row.key, UNSEEN_SECONDS):
                 plan.adds.append(row.add)
         elif away(row.key):
@@ -491,6 +517,7 @@ def lists_to_refresh(
     *,
     now: float,
     asked: Container[tuple[str, str]],
+    unseen: Container[tuple[str, str]] = (),
 ) -> set[str]:
     """The lists on which this pass can conclude that an item is gone.
 
@@ -498,11 +525,13 @@ def lists_to_refresh(
     only each 1 to 30 minutes, so 2 reads can be 1 old answer. The caller must get a new
     answer from these lists before it reads them, or leave them out of the pass. A list
     is not asked again for the items in *asked*, which the user has a question about.
+    *unseen* is from the plan before.
     """
     return {
         key[0]
         for key, since in absent.items()
-        if key not in asked and now - since >= ABSENT_SECONDS
+        if key not in asked
+        and now - since >= (UNSEEN_SECONDS if key in unseen else ABSENT_SECONDS)
     }
 
 
@@ -513,20 +542,39 @@ def marked_items(
     out = {}
     for book in state["books"].values():
         entry = book.get("wishlist") or {}
-        if entry.get("todo_gone") and entry.get("todo_uid"):
+        if (
+            entry.get("todo_gone")
+            and entry.get("todo_uid")
+            # The user can turn ``buy`` off while the list does not answer.
+            and entry["todo_entity"] == target_list(state, book)
+        ):
             text = book_summary(book, template)
             out[(entry["todo_entity"], entry["todo_uid"])] = text
     return out
 
 
 def orphan_item(state: dict[str, Any], entry: dict[str, Any] | None) -> None:
-    """Add the to-do item of a wishlist entry to the orphans of *state*.
+    """Add the to-do items of a wishlist entry to the orphans of *state*.
+
+    Its earlier items can also come back.
+    """
+    if not entry or not entry.get("todo_entity"):
+        return
+    _orphan_row(state, entry)
+    _orphan_earlier(state, entry)
+
+
+def _orphan_earlier(state: dict[str, Any], entry: dict[str, Any]) -> None:
+    for uid in entry.get("todo_replaces", ()):
+        _orphan_row(state, {**entry, "todo_uid": uid})
+
+
+def _orphan_row(state: dict[str, Any], entry: dict[str, Any]) -> None:
+    """Add 1 item to the orphans.
 
     An item that no read found yet has no uid. Its row then has the text of the item,
     and 2 books can have the same text.
     """
-    if not entry or not entry.get("todo_entity"):
-        return
     row = {"entity_id": entry["todo_entity"], "uid": entry.get("todo_uid")}
     if row["uid"]:
         if row not in state["todo_orphans"]:
@@ -545,11 +593,10 @@ def begin_add(state: dict[str, Any], plan: SyncPlan, op: AddOp) -> bool:
         return False
     if not entry.get("todo_uid"):
         # An earlier item that no read found can still come.
-        orphan_item(state, entry)
+        _orphan_row(state, entry)
     entry.update(_late_link(op))
     # A mark stays until a read finds the new item. A list that is still empty by
     # mistake must not turn ``buy`` off after the user said "put it back".
-    entry.pop("todo_replaces", None)
     if op.replaces:
         entry["todo_replaces"] = list(op.replaces)
     return True
@@ -585,6 +632,10 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
             del entry["todo_late"]
     for bind in plan.binds:
         if entry := planned_entry(bind.book_id):
+            earlier = bind.uid in entry.get("todo_replaces", ())
+            if earlier and not entry.get("todo_uid"):
+                # The new item can still come, and the book has its earlier one.
+                _orphan_row(state, entry)
             _unlink(entry)
             entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
             if bind.replaces:
@@ -593,6 +644,9 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
     for bought in plan.bought:
         if entry := planned_entry(bought.book_id):
             entry.update(bought=True, buy=False)
+            if bought.earlier:
+                _orphan_row(state, entry)
+            _orphan_earlier(state, entry)
             _unlink(entry)
             changed.append(bought.book_id)
     for unbind in plan.unbinds:
@@ -603,6 +657,7 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
             if entry.get("buy"):
                 entry["buy"] = False
                 changed.append(unbind.book_id)
+            _orphan_earlier(state, entry)
         else:
             orphan_item(state, {**entry, "todo_uid": unbind.uid})
         _unlink(entry)
