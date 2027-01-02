@@ -804,7 +804,8 @@ export function cardModel(lib: Lib, personId: string | null, now: Date, maxActiv
       if (pid === personId) {
         if (row.status === 'reading') reading.push({ book, row });
         if (row.status === 'want') want.push(book);
-        if (row.status === 'read' && yearOf(row.finished) === year) {
+        // The same rule as `books_read_in_year` in projections.py.
+        if ((row.status === 'read' || row.read_count > 0) && yearOf(row.finished) === year) {
           done += 1;
           pages += book.pages ?? 0;
         }

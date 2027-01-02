@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: 2e59966e1840
+source_hash: 324f578d7156
 ---
 
 # Loans and Home Keeper tasks
@@ -84,7 +84,8 @@ lent copy, "Return {title} to {party}" for a borrowed book.
 
 `LoanSync` runs a pass at start, when Home Keeper becomes available, and after each store
 change that changes a loan. A lock runs 1 pass at a time. A pass that changed the loans
-runs once more. Each call is guarded with `has_service` and is best effort: a failed call
+runs once more, and so does a pass during which a loan changed
+(`pass_runner.PassRunner`, which the wishlist sync also uses). Each call is guarded with `has_service` and is best effort: a failed call
 is tried again on the next pass. The sync runs only while `HomeKeeperLink` says that Home
 Keeper takes loan tasks.
 

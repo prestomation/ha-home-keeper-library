@@ -17,9 +17,7 @@ writes the loan changes through the store. The contract is sections 1 to 6 of
 
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -35,6 +33,7 @@ from .const import (
     ORIGIN,
 )
 from .models import LibraryError
+from .pass_runner import PassRunner
 
 if TYPE_CHECKING:
     from .coordinator import LibraryCoordinator
@@ -42,16 +41,15 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class LoanSync:
+class LoanSync(PassRunner):
     """Keeps the Home Keeper tasks of the loans in step with the loans."""
 
+    _name = "loan"
+    _max_passes = 2
+
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
-        self._hass = hass
-        self._coordinator = coordinator
-        self._lock = asyncio.Lock()
-        self._unsubs: list[Callable[[], None]] = []
+        super().__init__(hass, coordinator)
         self._loans_seen: str = ""
-        self._pending: asyncio.Task[None] | None = None
         # The Home Keeper link turns this on while Home Keeper takes loan tasks.
         self.enabled = False
 
@@ -70,34 +68,21 @@ class LoanSync:
         )
         self.async_schedule()
 
-    @callback
-    def async_stop(self) -> None:
-        """Stop the listeners."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
-        if self._pending is not None:
-            self._pending.cancel()
-            self._pending = None
-
     def _loans_key(self) -> str:
+        # A pass writes the task id itself, so that field asks for no pass.
         loans = self._coordinator.store.state["loans"]
-        return repr(sorted((k, sorted(v.items())) for k, v in loans.items()))
+        return repr(
+            sorted(
+                (k, sorted((f, x) for f, x in v.items() if f != "hk_task_id"))
+                for k, v in loans.items()
+            )
+        )
 
     @callback
     def _on_store_change(self) -> None:
         key = self._loans_key()
         if key != self._loans_seen:
             self.async_schedule()
-
-    @callback
-    def async_schedule(self) -> None:
-        """Run a reconcile pass soon."""
-        if self._pending is not None and not self._pending.done():
-            return
-        self._pending = self._coordinator.config_entry.async_create_background_task(
-            self._hass, self.async_reconcile(), "home_keeper_library loan sync"
-        )
 
     def _available(self) -> bool:
         return self.enabled and self._hass.services.has_service(
@@ -124,13 +109,10 @@ class LoanSync:
 
     async def async_reconcile(self) -> None:
         """Make the Home Keeper tasks match the loans."""
-        async with self._lock:
-            for _ in range(2):
-                if not await self._pass():
-                    break
-            self._loans_seen = self._loans_key()
+        await self.async_run()
 
     async def _pass(self) -> bool:
+        self._loans_seen = self._loans_key()
         if not self._available():
             return False
         response = await self._hk("list_tasks", {}, response=True)
@@ -150,7 +132,7 @@ class LoanSync:
             await store.set_loan_task(op.loan_id, op.task_id)
         for add in plan.adds:
             loan = store.state["loans"].get(add.loan_id)
-            if loan is None:
+            if loan is None or not loan_tasks.wants_task(loan):
                 continue
             book = store.state["books"].get(loan["book_id"]) or {}
             payload = loan_tasks.add_task_payload(
@@ -203,7 +185,6 @@ class LoanSync:
         if loan is None or loan.get("returned"):
             return
         await store.return_loan(loan_id, origin=ORIGIN)
-        self._loans_seen = self._loans_key()
 
     @callback
     def _on_deleted(self, event: Event[Any]) -> None:

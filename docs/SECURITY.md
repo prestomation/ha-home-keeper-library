@@ -125,6 +125,8 @@ library:
 - The To read list of a person takes a change only from the user of that person or
   from an admin user. A call with no user, such as an automation, is trusted. A change
   from another user fails with the error `todo_not_allowed`.
+- Assist does not tell which user speaks. So Assist cannot change a To read list, also not for
+  an admin.
 - If a person has `share_reading: false`, the 3 entities of that person are unavailable:
   the To read list and the sensors that show the books read this year and the books that
   the person reads now. The list gives

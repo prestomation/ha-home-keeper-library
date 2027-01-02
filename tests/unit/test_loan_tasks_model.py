@@ -1,7 +1,8 @@
 """A model test of the loan tasks: the real planner against a simple Home Keeper.
 
-Hypothesis mixes the steps of a user, of Home Keeper and of another tool. After each
-step the sync runs, as ``loan_sync.py`` does, and the loans and the tasks must fit.
+Hypothesis mixes the steps of a user, of Home Keeper and of another tool. The sync
+runs as ``loan_sync.py`` does, after 1 step or after many: it can wait, and Home
+Keeper can be off. After it, the loans and the tasks must fit.
 """
 
 from __future__ import annotations
@@ -42,6 +43,10 @@ class LoanTasks(RuleBasedStateMachine):
         self.refused: set[str] = set()
         self.backup: tuple[Any, ...] = ({}, set(), set())
         self.ids = 0
+        # The sync does not run now, and it did not see the last steps.
+        self.waits = False
+        self.home_keeper_is_off = False
+        self.behind = False
 
     # ── The sync of ``loan_sync.py`` ─────────────────────────────────────────
 
@@ -90,6 +95,13 @@ class LoanTasks(RuleBasedStateMachine):
             self._apply(plan)
         plan = lt.plan_reconcile(self.loans, list(self.tasks.values()), ENTRY)
         assert plan.empty, plan
+        self.behind = False
+
+    def _changed(self) -> None:
+        if self.waits or self.home_keeper_is_off:
+            self.behind = True
+        else:
+            self._sync()
 
     # ── Home Keeper ──────────────────────────────────────────────────────────
 
@@ -131,7 +143,7 @@ class LoanTasks(RuleBasedStateMachine):
         loan = m.build_loan(data, today=self.today.isoformat())
         loan["id"] = self._new_id("l")
         self.loans[loan["id"]] = loan
-        self._sync()
+        self._changed()
 
     @precondition(lambda self: self.loans)
     @rule(index=PICK)
@@ -140,7 +152,7 @@ class LoanTasks(RuleBasedStateMachine):
         if m.is_open(self.loans[loan_id]):
             self._return(loan_id)
         self.ended.add(loan_id)
-        self._sync()
+        self._changed()
 
     @precondition(lambda self: self.loans)
     @rule(index=PICK, due=st.none() | DAYS)
@@ -149,15 +161,33 @@ class LoanTasks(RuleBasedStateMachine):
         start = date.fromisoformat(self.loans[loan_id]["started"])
         day = None if due is None else start + timedelta(days=due)
         self.loans[loan_id], _ = m.update_loan(self.loans[loan_id], {"due": day})
-        self._sync()
+        self._changed()
 
     @precondition(lambda self: self.loans)
     @rule(index=PICK)
     def delete_a_loan(self, index: int) -> None:
         del self.loans[self._pick(self.loans, index)]
-        self._sync()
+        self._changed()
 
-    @precondition(lambda self: self.tasks)
+    @rule()
+    def the_sync_waits(self) -> None:
+        self.waits = True
+
+    @rule()
+    def the_sync_runs(self) -> None:
+        self.waits = False
+        self._changed()
+
+    @rule()
+    def home_keeper_goes_off(self) -> None:
+        self.home_keeper_is_off = True
+
+    @rule()
+    def home_keeper_goes_on(self) -> None:
+        self.home_keeper_is_off = False
+        self._changed()
+
+    @precondition(lambda self: self.tasks and not self.home_keeper_is_off)
     @rule(index=PICK, running=st.booleans())
     def a_user_completes_a_task(self, index: int, running: bool) -> None:
         """With *running* false, the library sees it only at its next start."""
@@ -169,14 +199,18 @@ class LoanTasks(RuleBasedStateMachine):
         event = self._event(self.tasks[task_id])
         if running and (loan_id := lt.loan_to_return(self.loans, event)):
             self._return(loan_id)
-        self._sync()
+        self._changed()
 
-    @precondition(lambda self: self.tasks)
+    @precondition(lambda self: self.tasks and not self.home_keeper_is_off)
     @rule(index=PICK, running=st.booleans())
     def a_user_deletes_a_task(self, index: int, running: bool) -> None:
         """A task that goes away while the library does not run comes back."""
         task_id = self._pick(self.tasks, index)
         self.foreign.pop(task_id, None)
+        for loan_id, loan in self.loans.items():
+            # Nobody saw the completion of this task.
+            if loan["hk_task_id"] == task_id and m.is_open(loan):
+                self.ended.discard(loan_id)
         if running:
             for loan_id, loan in self.loans.items():
                 if loan["hk_task_id"] == task_id and lt.wants_task(loan):
@@ -184,8 +218,9 @@ class LoanTasks(RuleBasedStateMachine):
             self._delete_task(task_id)
         else:
             del self.tasks[task_id]
-        self._sync()
+        self._changed()
 
+    @precondition(lambda self: not self.home_keeper_is_off)
     @rule(
         index=PICK,
         known=st.booleans(),
@@ -204,14 +239,15 @@ class LoanTasks(RuleBasedStateMachine):
         if done:
             self._complete_task(task_id)
         self.foreign[task_id] = dict(self.tasks[task_id])
-        self._sync()
+        self._changed()
 
     @rule(days=DAYS)
     def days_pass_and_the_library_starts_again(self, days: int) -> None:
         self.today += timedelta(days=days)
-        self._sync()
+        self.waits = False
+        self._changed()
 
-    @precondition(lambda self: self.loans)
+    @precondition(lambda self: self.loans and not self.behind)
     @rule(index=PICK, done=st.booleans())
     def the_library_stops_before_it_saves_a_link(self, index: int, done: bool) -> None:
         """The task is there, and the document does not know it."""
@@ -219,11 +255,12 @@ class LoanTasks(RuleBasedStateMachine):
         task_id, loan["hk_task_id"] = loan["hk_task_id"], None
         if done and task_id in self.tasks:
             self._complete_task(task_id)
-        self._sync()
+        self._changed()
         # A backup from before can know the completed task. The loan then ends, and
         # its second task stays.
-        self.make_a_backup()
+        self.backup = m.clone((self.loans, self.ended, self.refused))
 
+    @precondition(lambda self: not self.behind)
     @rule()
     def make_a_backup(self) -> None:
         self.backup = m.clone((self.loans, self.ended, self.refused))
@@ -234,12 +271,14 @@ class LoanTasks(RuleBasedStateMachine):
         for task in self.tasks.values():
             if lt.task_is_completed(task):
                 self._expect_end(task["id"])
-        self._sync()
+        self._changed()
 
     # ── What must be true ────────────────────────────────────────────────────
 
     @invariant()
     def only_the_user_ends_a_loan(self) -> None:
+        if self.behind:
+            return
         returned = {k for k, loan in self.loans.items() if not m.is_open(loan)}
         assert returned == self.ended & set(self.loans)
 
@@ -255,6 +294,8 @@ class LoanTasks(RuleBasedStateMachine):
 
     @invariant()
     def each_loan_has_its_task(self) -> None:
+        if self.behind:
+            return
         own: dict[str, list[str]] = {}
         for task_id, task in self.tasks.items():
             if task_id not in self.foreign and not lt.task_is_completed(task):
@@ -265,6 +306,12 @@ class LoanTasks(RuleBasedStateMachine):
             if loan_id not in self.ended | self.refused and loan["due"]
         }
         assert own == wanted
+
+    def teardown(self) -> None:
+        self.home_keeper_is_off = False
+        self.the_sync_runs()
+        self.only_the_user_ends_a_loan()
+        self.each_loan_has_its_task()
 
 
 TestLoanTasks = LoanTasks.TestCase

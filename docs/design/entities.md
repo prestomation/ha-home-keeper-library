@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/sensor.py
   - custom_components/home_keeper_library/todo.py
 related: [store-models, people-privilege, events-api]
-source_hash: 824211118988
+source_hash: 870102317b28
 ---
 
 # Coordinator and entities
@@ -19,8 +19,8 @@ person wants to read.
 ## Goals
 
 - **G1. Push, never poll.** Each store change reaches the entities at once.
-- **G2. Native usage.** A person uses the To read list in the Home Assistant to-do panel,
-  on a phone and by voice, with no custom UI.
+- **G2. Native usage.** A person uses the To read list in the Home Assistant to-do panel
+  and on a phone, with no custom UI.
 - **G3. Rename-safe.** A per-person entity is anchored to the person id, so a new name
   keeps the entity and its history.
 - **G4. 1 device.** All entities of the config entry are on 1 service device.
@@ -62,11 +62,14 @@ person does not share the reading ([people-privilege](people-privilege.md#entiti
 | `books` | Books with 1 copy or more | |
 | `loans_out` | Open loans that lend a copy out | |
 | `loans_overdue` | Open loans past their due date | |
-| `books_read_this_year` | Books that the person finished this year | `goal`, `pages`, `year` |
+| `books_read_this_year` | Books that the person finished this year, also if the person wants to read them again | `goal`, `pages`, `year` |
 | `reading_now` | Books with status `reading` | `books`: at most 10 titles |
 
 The counts come from the pure functions of `projections.py`. The hourly overdue check
 also updates the listeners, so the date-based states change at midnight within 1 hour.
+`frontend/src/utils.ts` has the same count for the card. A change from `read` to another
+status on the day of `finished` is a correction: `models.apply_reading` clears `finished`
+and takes 1 from `read_count`.
 
 ### To read list
 
@@ -79,7 +82,10 @@ is the book id.
   summary. If no book matches, the list adds a book with `needs_details: true`, and the
   lookup queue reads Open Library for it.
 - Deleting an item removes the `want` row.
-- Each change checks the caller first ([people-privilege](people-privilege.md#entities)).
+- Each change checks the caller first ([people-privilege](people-privilege.md#entities)). The
+  caller is the user of the service call that runs now. `async_set_context` keeps that context
+  only for the same step of the event loop, and the method takes it before its first `await`.
+  A method that is called with no service call, as Assist does, is refused.
 
 ## Trade-offs
 

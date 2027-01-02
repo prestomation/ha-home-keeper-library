@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 from ha_harness import (
@@ -338,3 +339,46 @@ async def test_a_new_due_date_gives_a_task_again(hass, setup_entry, call) -> Non
     assert _fake(hass)["tasks"] == {}
     reply = await call("update_loan", {"loan_id": loan["id"], "due": _due(9)})
     assert reply["loan"]["hk_task_id"] in _fake(hass)["tasks"]
+
+
+async def test_a_change_during_a_pass_is_not_lost(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user changes the due date while the sync moves it to an earlier change."""
+    copy = await _copy(call)
+    data = {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
+    loan = (await call("lend_book", data))["loan"]
+    store = setup_entry.runtime_data.store
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        await asyncio.sleep(0)
+        if service == "update_task" and payload["due"] == _due(40):
+            await store.update_loan(loan["id"], {"due": _due(50)})
+        return await real(service, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    await store.update_loan(loan["id"], {"due": _due(40)})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [c["due"] for c in _calls(hass, "update_task")] == [_due(40), _due(50)]
+
+
+async def test_home_keeper_that_lists_no_new_task_gets_2_at_most(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    copy = await _copy(call)
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def forgets(service, payload, *, response=False):
+        if service == "list_tasks":
+            return {"tasks": []}
+        return await real(service, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", forgets)
+    store = setup_entry.runtime_data.store
+    data = {"direction": "out", "copy_id": copy["id"], "party": "Z", "due": _due(30)}
+    await store.add_loan({**data, "book_id": copy["book_id"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(_calls(hass, "add_task")) == 2

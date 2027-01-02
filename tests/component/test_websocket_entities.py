@@ -387,3 +387,93 @@ async def test_entities_are_unavailable_while_sharing_is_off(
     await hass.async_block_till_done()
     assert hass.states.get(ids[0]).state == "1"
     assert hass.states.get(ids[2]).state == "0"
+
+
+async def _assist(hass, intent_type: str, title: str) -> None:
+    """Say a sentence of Assist about the To read list of Alice."""
+    from homeassistant.helpers import intent
+
+    name = hass.states.get("todo.home_keeper_library_alice_to_read").name
+    slots = {"item": {"value": title}, "name": {"value": name}}
+    with pytest.raises(intent.IntentError) as caught:
+        await intent.async_handle(hass, "test", intent_type, slots)
+    assert caught.value.__cause__.translation_key == "todo_not_allowed"
+
+
+async def test_assist_changes_no_to_read_list(hass, setup_entry, call) -> None:
+    """Assist gives no user, so it must not use the user of an earlier call."""
+    from homeassistant.components.todo import intent as todo_intent
+    from homeassistant.exceptions import HomeAssistantError
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "intent", {})
+    await hass.async_block_till_done()
+    store = setup_entry.runtime_data.store
+    target = {"entity_id": "todo.home_keeper_library_alice_to_read"}
+    # A call with no user, such as an automation, is permitted.
+    await hass.services.async_call(
+        "todo", "add_item", {"item": "Dune"}, target=target, blocking=True
+    )
+    before = {k: dict(v) for k, v in store.state["reading"][ALICE].items()}
+    assert [row["status"] for row in before.values()] == ["want"]
+    # An older Home Assistant has fewer intents.
+    intents = sorted(v for k, v in vars(todo_intent).items() if k.startswith("INTENT_"))
+    assert {"HassListAddItem", "HassListCompleteItem"} <= set(intents)
+    for intent_type in intents:
+        title = "Emma" if intent_type == "HassListAddItem" else "Dune"
+        # The entity has the context of a change, of a read, and of a failed call.
+        await _assist(hass, intent_type, title)
+        await hass.services.async_call(
+            "todo", "get_items", {}, target=target, blocking=True, return_response=True
+        )
+        await _assist(hass, intent_type, title)
+        with pytest.raises(HomeAssistantError):
+            await hass.services.async_call(
+                "todo", "remove_item", {"item": "No"}, target=target, blocking=True
+            )
+        await _assist(hass, intent_type, title)
+    assert store.state["reading"][ALICE] == before
+    assert len(store.state["books"]) == 1
+
+
+async def test_2_calls_on_a_to_read_list_keep_their_users(
+    hass, setup_entry, persons, monkeypatch
+) -> None:
+    """The second call comes while the first one waits."""
+    import asyncio
+
+    from homeassistant.core import Context
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.home_keeper_library import people
+
+    real = people.actor_for_user
+
+    async def slow(hass, user_id):
+        await asyncio.sleep(0)
+        return await real(hass, user_id)
+
+    monkeypatch.setattr(people, "actor_for_user", slow)
+    target = {"entity_id": "todo.home_keeper_library_alice_to_read"}
+
+    def add(who: str, title: str):
+        return hass.services.async_call(
+            "todo",
+            "add_item",
+            {"item": title},
+            target=target,
+            blocking=True,
+            context=Context(user_id=persons[who].id),
+        )
+
+    for order in (("user", "admin"), ("admin", "user")):
+        results = await asyncio.gather(
+            *(add(who, f"{who} {order}") for who in order), return_exceptions=True
+        )
+        for who, result in zip(order, results, strict=True):
+            assert isinstance(result, HomeAssistantError) is (who == "user")
+    titles = [
+        b["title"] for b in setup_entry.runtime_data.store.state["books"].values()
+    ]
+    assert len(titles) == 2 and all(title.startswith("admin") for title in titles)

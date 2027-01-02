@@ -12,7 +12,6 @@ When a list gets another entity id, the store writes the new one.
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from collections.abc import Callable
 from datetime import timedelta
@@ -30,6 +29,7 @@ from homeassistant.helpers.event import (
 )
 
 from .backend_i18n import resolve_string
+from .pass_runner import PassRunner
 from .wishlist import is_wishlist_platform, lists_to_read, plan_sync
 
 if TYPE_CHECKING:
@@ -38,9 +38,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 TODO_DOMAIN = "todo"
 SWEEP_INTERVAL = timedelta(minutes=10)
-# For a book that goes to another list: make its item an orphan, remove it and add
-# the new one, bind the new one.
-_MAX_PASSES = 3
 
 
 @callback
@@ -61,17 +58,18 @@ def _is_list_rename(data: er.EventEntityRegistryUpdatedData) -> bool:
     return str(data.get("old_entity_id", "")).startswith(f"{TODO_DOMAIN}.")
 
 
-class WishlistSync:
+class WishlistSync(PassRunner):
     """Keeps the wishlist to-do lists in step with the wishlist."""
 
+    _name = "wishlist"
+    # For a book that goes to another list: make its item an orphan, remove it and
+    # add the new one, bind the new one.
+    _max_passes = 3
+
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
-        self._hass = hass
-        self._coordinator = coordinator
-        self._lock = asyncio.Lock()
-        self._unsubs: list[Callable[[], None]] = []
+        super().__init__(hass, coordinator)
         self._track: Callable[[], None] | None = None
         self._tracked: tuple[str, ...] = ()
-        self._pending: asyncio.Task[None] | None = None
         self._absent: dict[tuple[str, str], float] = {}
 
     @callback
@@ -96,15 +94,10 @@ class WishlistSync:
     @callback
     def async_stop(self) -> None:
         """Stop the listeners."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
+        super().async_stop()
         if self._track is not None:
             self._track()
             self._track = None
-        if self._pending is not None:
-            self._pending.cancel()
-            self._pending = None
 
     @callback
     def _sweep(self, _now: Any) -> None:
@@ -116,22 +109,6 @@ class WishlistSync:
             await self._coordinator.store.rename_wishlist_list(
                 event.data["old_entity_id"], event.data["entity_id"]
             )
-
-    @callback
-    def async_schedule(self) -> None:
-        """Run a pass soon. A pass that waits already covers this call."""
-        if self._pending is not None and not self._pending.done():
-            return
-        self._pending = self._coordinator.config_entry.async_create_background_task(
-            self._hass, self.async_run(), "home_keeper_library wishlist sync"
-        )
-
-    async def async_run(self) -> None:
-        """Run passes until a pass has no step, at most ``_MAX_PASSES`` times."""
-        async with self._lock:
-            for _ in range(_MAX_PASSES):
-                if not await self._pass():
-                    break
 
     async def _read(self, entity_id: str) -> list[dict[str, Any]] | None:
         state = self._hass.states.get(entity_id)

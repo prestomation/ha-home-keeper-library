@@ -932,6 +932,11 @@ def reading_field(field: str, value: Any) -> Any:
     raise LibraryError("invalid_field", field=field)
 
 
+def was_read(row: dict[str, Any]) -> bool:
+    """Whether the person read the book 1 time or more, whatever the status is now."""
+    return row.get("status") == "read" or int(row.get("read_count") or 0) > 0
+
+
 def apply_reading(
     row: dict[str, Any] | None, data: dict[str, Any], *, now: str, today: str
 ) -> tuple[dict[str, Any], list[str]]:
@@ -940,6 +945,9 @@ def apply_reading(
     When the status becomes ``read``, ``finished`` is today and ``read_count``
     goes up by 1, unless the call sends those fields. When the status becomes
     ``reading``, ``started`` is today unless the call sends it.
+
+    A change from ``read`` to another status on the day of ``finished`` corrects a
+    mistake, so it takes that reading away again and keeps ``started``.
     """
     base = dict(row) if row else empty_reading(now=now)
     previous = row.get("status") if row else None
@@ -949,13 +957,19 @@ def apply_reading(
             updated[field] = reading_field(field, data[field])
     status = updated["status"]
     if status != previous:
+        undo = previous == "read" and base.get("finished") == today
+        if undo:
+            if "finished" not in data:
+                updated["finished"] = None
+            if "read_count" not in data:
+                updated["read_count"] = max(int(base.get("read_count") or 0) - 1, 0)
         if status == "read":
             if "finished" not in data:
                 updated["finished"] = today
             if "read_count" not in data:
                 updated["read_count"] = int(base.get("read_count") or 0) + 1
         elif status == "reading" and "started" not in data:
-            updated["started"] = today
+            updated["started"] = (undo and base.get("started")) or today
     changed = [
         field for field in READING_FIELDS if updated.get(field) != base.get(field)
     ]
@@ -1220,4 +1234,5 @@ __all__ = [
     "update_copy",
     "update_loan",
     "update_location",
+    "was_read",
 ]

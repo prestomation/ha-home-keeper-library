@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 import pytest
@@ -226,3 +227,39 @@ async def test_an_old_choice_of_a_to_read_list_gets_no_item(
     await _settle(hass)
     assert _open(hass, own) == []
     assert len(store.state["books"]) == 1
+
+
+async def test_a_change_during_a_pass_is_not_lost(
+    hass, setup_entry, emma, todo_list, monkeypatch
+) -> None:
+    """Buy goes off while a pass with no step reads the list."""
+    runtime = setup_entry.runtime_data
+    sync = runtime.wishlist_sync
+    real = sync._read
+    changes = []
+
+    async def slow(entity_id: str):
+        await asyncio.sleep(0)
+        items = await real(entity_id)
+        if not changes:
+            changes.append(entity_id)
+            await hass.async_create_task(
+                runtime.store.update_wishlist(emma()["book_id"], {"buy": False})
+            )
+            return None
+        return items
+
+    monkeypatch.setattr(sync, "_read", slow)
+    sync.async_schedule()
+    await _settle(hass)
+    assert _open(hass, todo_list) == []
+
+
+async def test_a_rename_waits_for_a_pass(hass, setup_entry, emma, todo_list) -> None:
+    async with setup_entry.runtime_data.wishlist_sync._lock:
+        er.async_get(hass).async_update_entity(todo_list, new_entity_id="todo.to_buy")
+        for _ in range(20):
+            await asyncio.sleep(0)
+        assert emma()["todo_entity"] == todo_list
+    await _settle(hass)
+    assert emma()["todo_entity"] == "todo.to_buy"

@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/store.py
   - custom_components/home_keeper_library/models.py
 related: [architecture, events-api, people-privilege, csv-import-export]
-source_hash: 29d1d834ebc1
+source_hash: dcd603e4fed5
 ---
 
 # Store and models

@@ -19,7 +19,15 @@ from __future__ import annotations
 from typing import Any
 
 from .const import COVER_URL_PREFIX
-from .models import CATALOGS, clone, is_open, is_overdue, location_path, person_settings
+from .models import (
+    CATALOGS,
+    clone,
+    is_open,
+    is_overdue,
+    location_path,
+    person_settings,
+    was_read,
+)
 
 PRIVATE_COPY_FIELDS = ("price", "value", "acquired_from")
 PRIVATE_LOAN_FIELDS = ("party",)
@@ -379,12 +387,15 @@ def book_detail(
 def books_read_in_year(
     state: dict[str, Any], person_id: str, year: int
 ) -> tuple[int, int]:
-    """``(books, pages)`` that the person finished in *year*."""
+    """``(books, pages)`` that the person finished in *year*.
+
+    A finished book counts also when the person wants to read it again.
+    """
     count = 0
     pages = 0
     for book_id, row in (state["reading"].get(person_id) or {}).items():
         finished = row.get("finished")
-        if row.get("status") != "read" or not isinstance(finished, str):
+        if not isinstance(finished, str) or not was_read(row):
             continue
         if not finished.startswith(f"{year:04d}-"):
             continue

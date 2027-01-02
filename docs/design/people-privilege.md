@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/people.py
   - custom_components/home_keeper_library/projections.py
 related: [events-api, entities, architecture]
-source_hash: 496683ae64cc
+source_hash: 3ae3915d3fc8
 ---
 
 # People and privilege

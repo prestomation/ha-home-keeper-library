@@ -767,6 +767,35 @@ def test_apply_reading_reading_sets_started() -> None:
     assert dnf["started"] == "2026-01-01" and dnf["finished"] is None
 
 
+@pytest.mark.parametrize("status", ["want", "reading", "dnf"])
+def test_apply_reading_corrects_a_wrong_read(status: str) -> None:
+    """On the same day it is a mistake. Later, the person reads the book again."""
+    before = {**m.empty_reading(now=NOW), "status": "reading", "started": "2026-01-01"}
+    row, _ = m.apply_reading(before, {"status": "read"}, now=NOW, today=TODAY)
+    undone, changed = m.apply_reading(row, {"status": status}, now="t2", today=TODAY)
+    assert (undone["finished"], undone["read_count"]) == (None, 0)
+    assert undone["started"] == "2026-01-01" and not m.was_read(undone)
+    assert changed == ["status", "finished", "read_count"]
+    sent = {"status": status, "finished": "2026-02-02", "read_count": 3}
+    explicit, _ = m.apply_reading(row, sent, now="t2", today=TODAY)
+    assert (explicit["finished"], explicit["read_count"]) == ("2026-02-02", 3)
+    later, _ = m.apply_reading(row, {"status": status}, now="t2", today="2027-01-01")
+    assert (later["finished"], later["read_count"]) == (TODAY, 1)
+    assert later["started"] == ("2027-01-01" if status == "reading" else "2026-01-01")
+    assert m.was_read(later)
+    zero, _ = m.apply_reading(
+        {**row, "read_count": 0}, {"status": status}, now="t2", today=TODAY
+    )
+    assert zero["read_count"] == 0
+
+
+def test_was_read() -> None:
+    row = m.empty_reading(now=NOW)
+    assert not m.was_read(row) and not m.was_read({**row, "read_count": None})
+    assert m.was_read({**row, "status": "read"})
+    assert m.was_read({**row, "read_count": 1})
+
+
 def test_apply_reading_fields_and_errors() -> None:
     _row, changed = m.apply_reading(
         None,

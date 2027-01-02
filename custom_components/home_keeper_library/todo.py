@@ -11,12 +11,14 @@ The items are the books with status ``want`` for the person. The summary is
 
 Home Assistant lets each user call the ``todo`` services on each list. So a
 change must come from the user of the person, from an admin user or from Home
-Assistant itself (no user). Other users get ``todo_not_allowed``. While the
+Assistant itself (no user). Other users get ``todo_not_allowed``. Assist calls the
+methods with no service call and gives no user, so it cannot change a list. While the
 person does not share their reading, the list is unavailable and has no items.
 """
 
 from __future__ import annotations
 
+from collections.abc import Coroutine
 from typing import Any
 
 from homeassistant.components.todo import (
@@ -25,7 +27,7 @@ from homeassistant.components.todo import (
     TodoListEntity,
     TodoListEntityFeature,
 )
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
@@ -68,19 +70,43 @@ class ToReadList(PersonEntity, TodoListEntity):
 
     def __init__(self, coordinator: LibraryCoordinator, person: dict[str, Any]) -> None:
         super().__init__(coordinator, person, "to_read")
+        # The context of the service call that runs now. ``_context`` of the entity
+        # stays after the call, so it does not show who calls a method.
+        self._call: Context | None = None
+
+    @callback
+    def async_set_context(self, context: Context) -> None:
+        """Keep the context for the method that the service call starts now.
+
+        Home Assistant starts the method in the same step of the event loop. A read
+        and a refused call start no method, so the context also goes away by itself.
+        """
+        super().async_set_context(context)
+        self._call = context
+        self.hass.loop.call_soon(self._end_call)
+
+    @callback
+    def _end_call(self) -> None:
+        self._call = None
+
+    async def async_request_call[T](self, coro: Coroutine[Any, Any, T]) -> T:
+        """Run a service call, and forget its context after it."""
+        try:
+            return await super().async_request_call(coro)
+        finally:
+            self._end_call()
 
     async def _check_caller(self) -> None:
         """Refuse a change from a user who is not the person or an admin.
 
-        The entity service call of Home Assistant sets the context of the call
-        on the entity before it calls the item method.
+        Call it before any other ``await``, because another call can come then.
         """
-        context = self._context
-        actor = await people.actor_for_user(
-            self.hass, context.user_id if context else None
-        )
-        if actor.is_admin or actor.person_id == self.person_id:
-            return
+        context = self._call
+        self._end_call()
+        if context is not None:
+            actor = await people.actor_for_user(self.hass, context.user_id)
+            if actor.is_admin or actor.person_id == self.person_id:
+                return
         found = people.person(self.hass, self.person_id)
         raise HomeAssistantError(
             translation_domain=DOMAIN,
