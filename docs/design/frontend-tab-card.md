@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: 351adcc7fc73
+source_hash: f485ed3bbc82
 ---
 
 # Tab and card

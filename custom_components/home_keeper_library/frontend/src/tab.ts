@@ -1328,6 +1328,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     // A change of the source, the person or the shelf starts a new preview.
     // Only the reply of the latest preview is used.
     const run = ++this._dryRunSeq;
+    s.done = false;
     s.busy = true;
     s.error = '';
     this._render();

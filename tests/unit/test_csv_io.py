@@ -329,6 +329,9 @@ def test_import_counts_each_book_with_no_copy_once() -> None:
         m.empty_state(), cio.parse(header + "Emma,Jane Austen,1\n", "goodreads")
     )
     assert _apply(owned, rows)[1]["no_copy"] == 0
+    # A stored book with no copy that is not in the file does not count.
+    other, _ = _apply(m.empty_state(), cio.parse(header + "Dune,A B,0\n", "goodreads"))
+    assert _apply(other, rows)[1]["no_copy"] == 1
     # A row with an error is no book.
     assert _apply(m.empty_state(), [cio.empty_row(1)])[1]["no_copy"] == 0
 

@@ -28,7 +28,7 @@ const IMPORTED_PATH = booksPath({ owned: 'all', sort: 'added' });
 function noCopyLine(count: number, done: boolean): string {
   if (!count) return '';
   const text = done
-    ? tn('import.no_copy_done', count, { filter: t('filter.owned'), value: t('filter.owned_all') })
+    ? tn('import.no_copy_done', count, { button: t('import.show_books') })
     : tn('import.no_copy', count);
   return `<div class="hkl-banner info" data-k="import-no-copy">${escapeHTML(text)}</div>`;
 }

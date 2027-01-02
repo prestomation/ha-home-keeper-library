@@ -1352,8 +1352,16 @@ describe('import', () => {
     $('[data-k="import-run"]').click();
     $('[data-k="confirm-ok"]').click();
     await flush();
-    expect(line()).toBe('2 books have no copy. To see them on the Books page, set Owned to All books.');
+    expect(line()).toBe('2 books have no copy. Select Show books to see them.');
     expect($('[data-k="import-cancel"]')).toBeNull();
+    // A changed option starts a new preview, which is not a result.
+    change($('[data-k="im-replace"]'), true);
+    await flush(10);
+    expect(line()).toContain('get no copy');
+    expect($('[data-k="import-show"]')).toBeNull();
+    $('[data-k="import-run"]').click();
+    $('[data-k="confirm-ok"]').click();
+    await flush();
     $('[data-k="import-show"]').click();
     expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=all;sort=added', { replace: true });
     expect($('#hkl-import-title')).toBeNull();

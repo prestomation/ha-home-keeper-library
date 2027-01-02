@@ -33,7 +33,7 @@ test.describe('Import', { tag: '@responsive' }, () => {
       const owned = before.filter((b: { owned: boolean }) => b.owned).length;
       const tab = await openTab(page, '/import');
       await importNoCopyBooks(tab);
-      await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books have no copy. To see them on the Books page, set Owned to All books.');
+      await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books have no copy. Select Show books to see them.');
       await tab.locator('[data-k="import-show"]').click();
       await expect(page).toHaveURL(tabUrl('/books;owned=all;sort=added'));
       await expect(tab.locator('.hkl-dialog')).toHaveCount(0);
