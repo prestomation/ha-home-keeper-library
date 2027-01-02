@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege]
-source_hash: 071169fb183e
+source_hash: bb2a0f52c2e7
 ---
 
 # Tab and card
@@ -84,14 +84,11 @@ closes a websocket that gets a message of 4 MB or more.
 
 ### The tab
 
-The Home Keeper panel sets `hass`, `narrow`, `route` and `host` on
-`home-keeper-library-tab`. `route.path` is the path after `/home-keeper/library`.
-`utils.parseRoute` turns it into a view, an id and the filters, and `utils.buildPath` is
-the inverse. The host gives the tab only the path and drops a `?query`. So the filters
-are `;key=value` parameters on the last segment, as in `/books;q=le%20guin;status=read`.
-`parseRoute` also reads a `?query`, and a parameter wins over it. The tab moves only with
-`host.navigate` and shows notices with `host.showToast`. A loan links to the URL of
-`host.taskLink`, and a click uses `host.openTask` if the host has it.
+The Home Keeper panel sets `hass`, `narrow`, `route` and `host` on `home-keeper-library-tab`.
+`route.path` is the path after `/home-keeper/library`. `utils.parseRoute` turns it into a view, an
+id and the filters, and `utils.buildPath` is the inverse. The host drops a `?query`, so the filters
+are `;key=value` parameters on the last segment. The tab moves with `host.navigate` and shows
+notices with `host.showToast`. A loan links to `host.taskLink`, or uses `host.openTask` if present.
 
 | Path | View | Module |
 |---|---|---|
@@ -102,13 +99,15 @@ are `;key=value` parameters on the last segment, as in `/books;q=le%20guin;statu
 | `/scan`, `/import` | Scan flow, import | `tab-scan.ts`, `tab-import.ts` |
 
 The book filters are `q`, `status`, `room`, `shelf`, `reader`, `subject`, `owned`, `sort` and
-`view`. `utils.filterBooks` and `sortBooks` apply them. An admin gets `status=not_on_ol`, the books
-to [send](open-library-contribute.md). Each view is a free function over `ViewCtx` (`tab-types.ts`)
-that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the focus, the caret,
-the typed text and the camera video. A delegated listener for each event type reads the `data-act`,
-`data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
-layer, so a data push does not clear a form. An error keeps the typed input. A failed command shows
-the stored values. A [sheet](scan-and-isbn.md#title-sheet) has no close button.
+`view`. `utils.filterBooks` and `sortBooks` apply them. With no `owned`, the page and the card count
+show the owned books, or all books if none is owned. A link counts the `utils.hiddenBooks`. An admin
+gets `status=not_on_ol`, the books to [send](open-library-contribute.md). Each view is a free
+function over `ViewCtx` (`tab-types.ts`) that returns HTML. `tab.ts` renders it with
+`dom.renderKeepFocus`. It keeps the focus, the caret, the typed text and the camera video. A
+delegated listener for each event type reads the `data-act`, `data-chg`, `data-input` and
+`data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate layer, so a data push does
+not clear a form. An error keeps the typed input. A failed command shows the stored values. A
+[sheet](scan-and-isbn.md#title-sheet) has no close button.
 
 ### The card
 

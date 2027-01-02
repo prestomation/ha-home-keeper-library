@@ -48,6 +48,14 @@ describe('card', () => {
     expect(text()).toContain('2 days ago');
   });
 
+  it('counts all books if the library has no owned book, as the Books page does', async () => {
+    const state = fixture();
+    state.copies = [];
+    for (const book of state.books) book.owned = false;
+    await mount({}, { state });
+    expect($('.head').textContent).toContain('44 books');
+  });
+
   it('hides the household rows of a person who does not share', async () => {
     const state = fixture();
     state.people[SAM].share_reading = false;

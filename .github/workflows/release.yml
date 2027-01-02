@@ -2,9 +2,9 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'release/**']
   workflow_dispatch:
     inputs:
       notify_dry_run:
@@ -68,18 +68,23 @@ jobs:
           echo "release=true" >> "$GITHUB_OUTPUT"
           echo "Will release v$VERSION"
 
-      # Only a push to main, or a dispatch on main that is not a dry run, may tag,
-      # publish a release and deploy the docs. Without this gate, a notify dry run
-      # on another branch would tag and publish that branch head as a real release.
+      # Only a push to main or to release/X.Y, or a dispatch there that is not a dry run,
+      # may tag, publish a release and deploy the docs. Without this gate, a notify dry
+      # run on another branch would tag and publish that branch head as a real release.
+      # The branch release/X.Y publishes only a patch, X.Y.Z with Z above 0 (RELEASE.md).
       - name: Decide whether this run publishes
         id: publish
         env:
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
           DRY_RUN: ${{ inputs.notify_dry_run }}
+          VERSION: ${{ steps.check.outputs.version }}
         run: |
           PUBLISH=false
-          if [ "$REF" = "refs/heads/main" ]; then
+          SERIES="${REF#refs/heads/release/}"
+          if [ "$REF" = "refs/heads/main" ] ||
+             { [[ "$REF" =~ ^refs/heads/release/[0-9]+\.[0-9]+$ ]] &&
+               [[ "$VERSION" =~ ^"$SERIES"\.[1-9][0-9]*$ ]]; }; then
             if [ "$EVENT" = "push" ]; then
               PUBLISH=true
             elif [ "$EVENT" = "workflow_dispatch" ] && [ "$DRY_RUN" != "true" ]; then
@@ -140,7 +145,7 @@ jobs:
 
       - name: Create GitHub Release
         if: steps.check.outputs.release == 'true' && steps.publish.outputs.publish == 'true'
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3
         with:
           tag_name: "v${{ steps.check.outputs.version }}"
           name: "v${{ steps.check.outputs.version }}"
@@ -312,10 +317,10 @@ jobs:
               const quote = summary ? `\n> ${summary}\n` : '';
               return isBeta
                 ? `${marker}\n**Fixed in Home Keeper Library v${version}**, out now as a beta.\n${quote}\n` +
-                  `To try it before it ships to everyone, turn on **Show beta versions** for ` +
-                  `Home Keeper Library in HACS and update. This issue stays open until the fix reaches ` +
-                  `a stable release.\n\n[Release notes](${releaseUrl})`
-                : `${marker}\n**Shipped in Home Keeper Library v${version}.** Update through HACS to get it.\n${quote}\n` +
+                  `To try it before it ships to everyone, open Home Keeper Library in Home Assistant ` +
+                  `Marketplace, turn on **Include pre-releases** in the ⋮ menu and update. ` +
+                  `This issue stays open until the fix reaches a stable release.\n\n[Release notes](${releaseUrl})`
+                : `${marker}\n**Shipped in Home Keeper Library v${version}.** Update in Home Assistant Marketplace to get it.\n${quote}\n` +
                   `Closing this out. If you still run into it after updating, reopen the issue ` +
                   `or leave a comment and it'll be picked back up.\n\n[Release notes](${releaseUrl})`;
             };

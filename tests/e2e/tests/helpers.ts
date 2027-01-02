@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { library, withWs } from '../ha-ws';
 
@@ -63,6 +64,18 @@ export async function bookByTitle(title: string): Promise<Record<string, any>> {
   return book;
 }
 
+/**
+ * A date `days` days from now, as `YYYY-MM-DD`. A test never types a fixed date for a
+ * due date: the library refuses a due date before today, so a fixed date fails when a
+ * day passes. 30 days is far enough to hide any time-zone gap with Home Assistant.
+ */
+export function dateInDays(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** The whole `get_state` reply as Alex. */
 export function adminState(): Promise<Record<string, any>> {
   return library('get_state');
@@ -71,6 +84,34 @@ export function adminState(): Promise<Record<string, any>> {
 /** The whole `get_state` reply as Sam, who is not an admin. */
 export function userState(): Promise<Record<string, any>> {
   return withWs('user', (ws) => ws.call({ type: 'home_keeper_library/get_state' }));
+}
+
+/** Match a URL that ends with *path* of the tab. Home Keeper 0.37.0 and later encode each
+ *  segment of the path 1 more time. */
+export function tabUrl(path: string): (url: URL) => boolean {
+  return ({ pathname }) => pathname.endsWith(path) || decodeURIComponent(pathname).endsWith(path);
+}
+
+/**
+ * A Goodreads export (made up) as Goodreads writes it: a BOM, accents, a review with line
+ * breaks in quotes, and "Owned Copies" 0 in each row.
+ */
+export const NO_COPY_CSV = resolve(__dirname, '../seed/goodreads_no_copies.csv');
+export const NO_COPY_TITLES = ["L'Été des hirondelles", 'Der Garten hinter der Brücke', 'Señales de niebla', '雨夜书店'];
+
+/** Delete the books of `NO_COPY_CSV`, after a test that imports them. */
+export async function deleteNoCopyBooks(): Promise<void> {
+  for (const book of (await adminState()).books) {
+    if (NO_COPY_TITLES.includes(book.title)) await library('delete_book', { book_id: book.id });
+  }
+}
+
+/** Import `NO_COPY_CSV` in the Import dialog, which must be open. */
+export async function importNoCopyBooks(tab: Locator): Promise<void> {
+  await tab.locator('[data-k="im-file"]').setInputFiles(NO_COPY_CSV);
+  await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books get no copy, because the file does not mark them as owned.', { timeout: 30_000 });
+  await tab.locator('[data-k="import-run"]').click();
+  await expect(tab.locator('[data-k="import-show"]')).toBeVisible({ timeout: 30_000 });
 }
 
 /** The Home Keeper tasks, as the library reads them. */

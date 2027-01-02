@@ -284,7 +284,7 @@ describe('parseRoute and buildPath', () => {
   });
 
   it('drops default values and keys of other views', () => {
-    expect(u.parseRoute('/books?status=all&sort=author&view=grid&owned=yes&tab=in').query).toEqual({});
+    expect(u.parseRoute('/books?status=all&sort=author&view=grid&tab=in').query).toEqual({});
     expect(u.parseRoute('/loans?tab=in&q=x').query).toEqual({ tab: 'in' });
     expect(u.parseRoute('/loans?tab=out').query).toEqual({});
     expect(u.parseRoute('/scan?shelf=s1&mode=borrowed&step=camera').query).toEqual({ shelf: 's1', mode: 'borrowed', step: 'camera' });
