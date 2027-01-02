@@ -68,7 +68,8 @@ that the release names, and closes it on a stable release (`ci/release-issues.py
 
 **Nightly, gating nothing:** `ha-beta.yml` runs the Docker and browser tiers against the
 Home Assistant beta and type-checks against a pre-release. It also runs the model tests with
-random inputs (`ci/test-models-random.sh`). Then it files and closes 1 reusable issue.
+random inputs (`ci/test-models-random.sh`). It files and closes 1 reusable issue for the beta. A
+failure of the model tests has its own issue, and a person closes it after the fix.
 
 **Weekly, gating nothing:** `integration.yml` and `e2e.yml` run against Home Keeper `main`, so a
 breaking change in Home Keeper shows before the pinned tag moves.
