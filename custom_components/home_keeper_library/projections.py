@@ -26,7 +26,7 @@ PRIVATE_LOAN_FIELDS = ("party",)
 PRIVATE_READING_FIELDS = ("private_notes",)
 PRIVATE_PERSON_FIELDS = ("wishlist_todo",)
 # The to-do item of a wishlist entry names the ``wishlist_todo`` of its person.
-PRIVATE_WISHLIST_FIELDS = ("todo_entity", "todo_uid", "todo_summary")
+PRIVATE_WISHLIST_FIELDS = ("todo_entity", "todo_uid", "todo_summary", "todo_late")
 
 
 def project_export(data: dict[str, Any], *, is_admin: bool) -> dict[str, Any]:

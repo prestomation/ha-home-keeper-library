@@ -737,20 +737,6 @@ describe('dates and numbers', () => {
     expect(u.dueState('2026-01-13', '2026-01-10')).toEqual({ kind: 'soon', days: 3 });
     expect(u.dueState('2026-01-14', '2026-01-10')).toEqual({ kind: 'later', days: 4 });
   });
-  it('reads form numbers', () => {
-    expect(u.intOrNull(' 12 ')).toBe(12);
-    expect(u.intOrNull('0')).toBe(0);
-    expect(u.intOrNull('1.5')).toBeNull();
-    expect(u.intOrNull('')).toBeNull();
-    expect(u.intOrNull(null)).toBeNull();
-    expect(u.intOrNull('x')).toBeNull();
-    expect(u.numberOrNull('7,99')).toBe(7.99);
-    expect(u.numberOrNull(' 3 ')).toBe(3);
-    expect(u.numberOrNull('0')).toBe(0);
-    expect(u.numberOrNull('')).toBeNull();
-    expect(u.numberOrNull(undefined)).toBeNull();
-    expect(u.numberOrNull('abc')).toBeNull();
-  });
   it('splits a list', () => {
     expect(u.splitList(' a, b ;c\n\n,d ')).toEqual(['a', 'b', 'c', 'd']);
     expect(u.splitList('')).toEqual([]);

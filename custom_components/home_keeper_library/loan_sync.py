@@ -48,7 +48,8 @@ class LoanSync(PassRunner):
     """Keeps the Home Keeper tasks of the loans in step with the loans."""
 
     _name = "loan"
-    _max_changed = 2
+    # Such as: add a task, delete it because the user refused it, and clear the link.
+    _max_changed = 3
 
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
         super().__init__(hass, coordinator)
@@ -58,6 +59,8 @@ class LoanSync(PassRunner):
         self._deleting: set[str] = set()
         # The tasks that the user deleted since the last read.
         self._deleted: set[str] = set()
+        # The loan of each linked task that was not in the list.
+        self._replaced: dict[str, str] = {}
         # A call of this pass gave an error.
         self._failed = False
         # The Home Keeper link turns this on while Home Keeper takes loan tasks.
@@ -140,7 +143,9 @@ class LoanSync(PassRunner):
             response["tasks"],
             self._coordinator.config_entry.entry_id,
             self._links,
+            self._replaced,
         )
+        self._replaced = plan.replaced
         for op in plan.steps(lambda: store.state["loans"]):
             await self._do(op)
         return PassResult(plan.changes_loans, self._failed)
@@ -219,6 +224,6 @@ class LoanSync(PassRunner):
             self._deleted.add(task_id)
         store = self._coordinator.store
         if loan_id := loan_tasks.loan_without_task(
-            store.state["loans"], event.data, self._deleting
+            store.state["loans"], event.data, self._deleting, self._replaced
         ):
             self._hass.async_create_task(store.forget_loan_task(loan_id, disable=True))

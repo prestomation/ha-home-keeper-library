@@ -147,7 +147,7 @@ export function renderSettings(ctx: ViewCtx): string {
       return `<tr>
         <th scope="row"><span class="hkl-who">${personDot(p)}<span>${escapeHTML(p.name)}</span></span></th>
         <td><label class="hkl-check"><input type="checkbox" data-chg="person" data-key="share_reading" data-id="${id}" data-k="ps-${id}"${p.share_reading ? ' checked' : ''} /><span class="hkl-sr">${escapeHTML(t('settings.share_reading'))}</span></label></td>
-        <td><input class="hkl-input narrow" type="number" min="0" data-chg="person" data-key="yearly_goal" data-id="${id}" data-k="pg-${id}" value="${escapeHTML(p.yearly_goal ?? '')}" aria-label="${escapeHTML(t('settings.yearly_goal'))}" /></td>
+        <td><input class="hkl-input narrow" type="number" min="0" data-chg="person" data-key="yearly_goal" data-num="whole" data-id="${id}" data-k="pg-${id}" value="${escapeHTML(p.yearly_goal ?? '')}" aria-label="${escapeHTML(t('settings.yearly_goal'))}" /></td>
         <td><select class="hkl-input" data-chg="person" data-key="wishlist_todo" data-id="${id}" data-k="pt-${id}" aria-label="${escapeHTML(t('settings.wishlist_list'))}">${options(items, p.wishlist_todo ?? '')}</select></td>
       </tr>`;
     })

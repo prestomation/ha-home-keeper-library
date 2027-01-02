@@ -1,6 +1,8 @@
 // A render helper that keeps the focus and the caret across an innerHTML render.
 // Every control has a stable `data-k` attribute for this.
 
+import { parseNumber, parseWhole } from './utils';
+
 /** The input types that keep what the user types across a render. */
 const TEXT_TYPES = ['text', 'search', 'number', 'date'];
 
@@ -44,6 +46,30 @@ export function replaceKeeping(container: HTMLElement, html: string, keep: strin
     newParent = n;
   });
   return true;
+}
+
+/**
+ * The number in the field *input*, or null if it is empty. If the text is not a number,
+ * this shows *message* below the field and returns undefined. The text stays.
+ */
+export function readNumber(input: HTMLInputElement, message: string): number | null | undefined {
+  const id = `${input.dataset.k}-error`;
+  const parent = input.parentElement!;
+  parent.querySelector('.hkl-field-error')?.remove();
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  const number = input.dataset.num === 'decimal' ? parseNumber(input.value, input.defaultValue) : parseWhole(input.value);
+  // A number field of the browser has the value '' while it shows text that is no number.
+  if (number !== undefined && !input.validity.badInput) return number;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', id);
+  const note = document.createElement('span');
+  note.className = 'hkl-field-error';
+  note.id = id;
+  note.setAttribute('role', 'alert');
+  note.textContent = message;
+  input.after(note);
+  return undefined;
 }
 
 /**

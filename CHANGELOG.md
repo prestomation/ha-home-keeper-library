@@ -5,6 +5,17 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b4] - 2027-01-02
+
+### Fixed
+
+- **Price and number fields.** You can type a price as 1,234.50 or 1.234,50. If a price, a page
+  count, the times read or a yearly goal is not a number, you see a message and the old number
+  stays. A series number can now have letters.
+- **Deleted loan tasks.** If you delete the task of a loan, the library no longer adds it again.
+- **Double to-do items.** A book no longer gets a second to-do item when a list answers late or the
+  library reloads.
+
 ## [0.5.0b3] - 2027-01-02
 
 ### Fixed

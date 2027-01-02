@@ -4,8 +4,8 @@ The pure planner is ``wishlist.py``. This module reads the lists with
 ``todo.get_items``, applies the plan with ``todo.add_item`` and
 ``todo.remove_item``, and writes the plan through the store. A pass runs
 after each store change, when a list in use changes state, and every 10
-minutes. Each ``todo`` call is best effort: a failed call is tried again on the
-next pass, and it never fails the change that started the pass.
+minutes. Each ``todo`` call is best effort: a failed call is tried again
+later, and it never fails the change that started the pass.
 
 When a list gets another entity id, the store writes the new one.
 """
@@ -18,6 +18,7 @@ from datetime import timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
 
+import aiohttp
 import voluptuous as vol
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
@@ -31,7 +32,14 @@ from homeassistant.helpers.event import (
 from .backend_i18n import resolve_string
 from .pass_runner import PassRunner
 from .passes import PassResult
-from .wishlist import AddOp, RemoveOp, is_wishlist_platform, lists_to_read, plan_sync
+from .wishlist import (
+    AddOp,
+    RemoveOp,
+    SyncPlan,
+    is_wishlist_platform,
+    lists_to_read,
+    plan_sync,
+)
 
 if TYPE_CHECKING:
     from .coordinator import LibraryCoordinator
@@ -39,6 +47,15 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 TODO_DOMAIN = "todo"
 SWEEP_INTERVAL = timedelta(minutes=10)
+# What a to-do integration can raise. After a time-out, the item can still come.
+FAILURES = (
+    HomeAssistantError,
+    ValueError,
+    vol.Invalid,
+    TimeoutError,
+    OSError,
+    aiohttp.ClientError,
+)
 
 
 @callback
@@ -123,7 +140,7 @@ class WishlistSync(PassRunner):
                 blocking=True,
                 return_response=True,
             )
-        except (HomeAssistantError, ValueError, vol.Invalid) as err:
+        except FAILURES as err:
             _LOGGER.debug("Cannot read the list %s: %s", entity_id, err)
             return None
         block = (response or {}).get(entity_id)
@@ -134,10 +151,14 @@ class WishlistSync(PassRunner):
             else None
         )
 
-    async def _call(self, op: RemoveOp | AddOp) -> bool:
+    async def _call(self, plan: SyncPlan, op: RemoveOp | AddOp) -> bool:
         """Make the call of a step. Return whether it worked."""
+        if self._stopped:
+            return False
         if isinstance(op, RemoveOp):
             service, item = "remove_item", op.uid
+        elif not await self._coordinator.store.begin_wishlist_add(plan, op):
+            return False
         else:
             service, item = "add_item", op.summary
         try:
@@ -148,7 +169,7 @@ class WishlistSync(PassRunner):
                 target={"entity_id": op.entity_id},
                 blocking=True,
             )
-        except (HomeAssistantError, ValueError, vol.Invalid) as err:
+        except FAILURES as err:
             _LOGGER.debug("todo.%s on %s failed: %s", service, op.entity_id, err)
             return False
         return True
@@ -170,7 +191,10 @@ class WishlistSync(PassRunner):
         )
         self._absent = plan.absent
         usable = todo_lists(self._hass)
-        plan.keep([op for op in plan.calls(usable) if await self._call(op)])
+        plan.keep([op for op in plan.calls(usable) if await self._call(plan, op)])
+        if self._stopped:
+            # A service can wait for this pass during a reload. The store is an old one.
+            return PassResult()
         await self._coordinator.store.apply_wishlist_plan(plan)
         return PassResult(changed=not plan.empty)
 

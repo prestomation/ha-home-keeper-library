@@ -114,8 +114,8 @@ function copyFields(ctx: ViewCtx, copy: Copy | null): string {
     ${field(t('copy.condition'), `<select name="condition" data-k="d-condition">${options(conditions, copy?.condition ?? '')}</select>`)}
     ${field(t('copy.acquired'), text('acquired', copy?.acquired, 'type="date"'))}
     ${field(t('copy.acquired_from'), text('acquired_from', copy?.acquired_from))}
-    ${field(t('copy.price'), text('price', copy?.price, 'inputmode="decimal"'), 'small')}
-    ${field(t('copy.value'), text('value', copy?.value, 'inputmode="decimal"'), 'small')}
+    ${field(t('copy.price'), text('price', copy?.price, 'inputmode="decimal" data-num="decimal"'), 'small')}
+    ${field(t('copy.value'), text('value', copy?.value, 'inputmode="decimal" data-num="decimal"'), 'small')}
   </div>
   ${check('signed', t('copy.signed'), Boolean(copy?.signed))}
   ${check('first_edition', t('copy.first_edition'), Boolean(copy?.first_edition))}
@@ -149,7 +149,7 @@ function scanTitleBody(ctx: ViewCtx, d: Extract<Dialog, { kind: 'scan-title' }>)
           ${field(t('book.publisher'), text('publisher'))}
           ${field(t('book.published'), text('published'), 'small')}
           ${field(t('copy.format'), `<select name="format" data-k="d-format">${formatOptions(copy?.format ?? 'paperback')}</select>`)}
-          ${field(t('book.pages_label'), text('pages', '', 'type="number" min="0"'), 'small')}
+          ${field(t('book.pages_label'), text('pages', '', 'type="number" min="0" data-num="whole"'), 'small')}
           <label class="hkl-btn outline hkl-miss-cover">${ICONS.camera}<input class="hkl-sr" type="file" name="cover" accept="image/jpeg,image/png,image/webp" capture="environment" data-chg="miss-cover" data-k="d-cover" /><span data-k="d-cover-name">${escapeHTML(t('scan.miss_cover'))}</span></label>
         </div>
       </details>`,
@@ -204,7 +204,7 @@ function body(ctx: ViewCtx, d: Dialog, areas: Array<[string, string]>): DialogBo
           ${field('ISBN', text('isbn', b?.isbn13 ?? b?.isbn10 ?? '', 'inputmode="numeric"'))}
           ${field(t('book.publisher'), text('publisher', b?.publisher))}
           ${field(t('book.published'), text('published', b?.published), 'small')}
-          ${field(t('book.pages_label'), text('pages', b?.pages, 'type="number" min="0"'), 'small')}
+          ${field(t('book.pages_label'), text('pages', b?.pages, 'type="number" min="0" data-num="whole"'), 'small')}
           ${field(t('book.language'), text('language', b?.language), 'small')}
           ${field(t('book.series'), text('series_name', b?.series?.name))}
           ${field(t('book.series_number'), text('series_number', b?.series?.number), 'small')}
@@ -311,7 +311,7 @@ function body(ctx: ViewCtx, d: Dialog, areas: Array<[string, string]>): DialogBo
         title: c ? t('dialog.edit_bookcase') : t('dialog.add_bookcase'),
         submit: c ? t('action.save') : t('action.add'),
         html: `${field(t('dialog.name'), text('name', c?.name, 'required'), 'wide')}${field(t('copy.note'), text('note', c?.note), 'wide')}
-          ${c ? '' : field(t('dialog.shelf_count'), text('shelves', 4, 'type="number" min="0" max="20"'), 'small')}`,
+          ${c ? '' : field(t('dialog.shelf_count'), text('shelves', 4, 'type="number" min="0" max="20" data-num="whole"'), 'small')}`,
       };
     }
     case 'shelf': {

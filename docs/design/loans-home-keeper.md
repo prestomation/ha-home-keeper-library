@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: 56dd14cc6aa0
+source_hash: a66be85dc6bb
 ---
 
 # Loans and Home Keeper tasks
@@ -92,7 +92,7 @@ Keeper takes loan tasks.
 
 `passes.Passes` decides what comes after a pass, for this sync and for the wishlist sync:
 
-- a pass that changed something starts the next one, 2 times at most for the loans;
+- a pass that changed something starts the next one, 3 times at most for the loans;
 - a change during a pass starts one more pass, up to 10 passes in 1 run;
 - after an error of Home Keeper, or after 10 passes with a change that still waits,
   `pass_runner.PassRunner` starts a new run after 60 seconds.
@@ -104,6 +104,10 @@ Keeper takes loan tasks.
   itself does not count.
 - The user can delete a task before the library stores its id. `loan_tasks.link_op` then turns
   `add_task` off in place of the link.
+- Home Keeper saves its file before it fires `home_keeper_task_deleted`, so a pass can add
+  another task first. `LoanTaskPlan.replaced` has the loan of each linked task that was not in the
+  list. The late event of such a task also turns `add_task` off, and the next pass deletes the new
+  task. This map is in memory only.
 
 `tests/unit/test_loan_tasks_model.py` mixes the steps of a user, of another tool and of a
 restore, and checks the goals after each step.

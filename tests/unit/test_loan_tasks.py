@@ -8,8 +8,10 @@ import pytest
 ENTRY = "e1"
 
 
-def _plan(loans: dict, tasks: list, links: dict | None = None) -> lt.LoanTaskPlan:
-    return lt.plan_reconcile(loans, tasks, ENTRY, links or {})
+def _plan(
+    loans: dict, tasks: list, links: dict | None = None, replaced: dict | None = None
+) -> lt.LoanTaskPlan:
+    return lt.plan_reconcile(loans, tasks, ENTRY, links or {}, replaced or {})
 
 
 def _loan(**fields) -> dict:
@@ -162,11 +164,11 @@ def test_an_event_counts_only_for_the_linked_task() -> None:
     event = {"task_id": "t1", "source": _task()["source"]}
     loans = {"l1": _loan(hk_task_id="t1")}
     assert lt.loan_to_return(loans, event) == "l1"
-    assert lt.loan_without_task(loans, event, {"t2"}) == "l1"
-    assert lt.loan_without_task(loans, event, {"t1"}) is None, "our own delete"
+    assert lt.loan_without_task(loans, event, {"t2"}, {}) == "l1"
+    assert lt.loan_without_task(loans, event, {"t1"}, {}) is None, "our own delete"
 
     def not_wanted(loans: dict, event: dict) -> str | None:
-        return lt.loan_without_task(loans, event, set())
+        return lt.loan_without_task(loans, event, set(), {})
 
     for find in (lt.loan_to_return, not_wanted):
         assert find(loans, {**event, "task_id": "t2"}) is None
@@ -239,3 +241,31 @@ def test_a_task_that_the_user_deleted_gets_no_link() -> None:
     for loan_id, disable in (("a", True), ("b", False), ("gone", False)):
         op = lt.link_op(loans, loan_id, "t1", {"t1"})
         assert op == lt.ForgetTaskOp(loan_id, disable=disable)
+
+
+def test_a_late_event_of_a_deletion_counts_for_the_next_task() -> None:
+    """A pass adds a new task before the event of the deletion comes."""
+    loans = {"l1": _loan(hk_task_id="t1")}
+    plan = _plan(loans, [])
+    assert plan.adds == [lt.AddTaskOp("l1")] and plan.replaced == {"t1": "l1"}
+    loans["l1"]["hk_task_id"] = "t2"
+    plan = _plan(loans, [_task("t2")], replaced=plan.replaced)
+    assert plan.empty and plan.replaced == {"t1": "l1"}
+    event = {"task_id": "t1", "source": _task()["source"]}
+    assert lt.loan_without_task(loans, event, set(), plan.replaced) == "l1"
+    assert lt.loan_without_task(loans, event, {"t1"}, plan.replaced) is None
+    assert lt.loan_without_task({}, event, set(), plan.replaced) is None
+    unwanted = {"l1": _loan(hk_task_id="t2", due=None)}
+    assert lt.loan_without_task(unwanted, event, set(), plan.replaced) is None
+    # The task is there again, such as after a restore of Home Keeper.
+    plan = _plan(loans, [_task("t1"), _task("t2")], replaced=plan.replaced)
+    assert plan.replaced == {}
+
+
+def test_an_old_done_task_is_no_refusal_of_a_new_task() -> None:
+    """The user deletes it before the first list, or while the new task is added."""
+    event = {"task_id": "old", "source": _task()["source"]}
+    for loan in (_loan(), _loan(hk_task_id="t1")):
+        assert lt.loan_without_task({"l1": loan}, event, set(), {"t0": "l1"}) is None
+        op = lt.link_op({"l1": loan}, "l1", "new", {"old"})
+        assert op == lt.BindTaskOp("l1", "new")

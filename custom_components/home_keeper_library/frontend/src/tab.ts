@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { renderKeepFocus } from './dom';
+import { readNumber, renderKeepFocus } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -30,13 +30,11 @@ import {
   csvRowCount,
   debounce,
   escapeHTML,
-  intOrNull,
   isbnFromEan,
   makeCodeGate,
   nextMiss,
   normalizeIsbn,
   normalizeState,
-  numberOrNull,
   parseRoute,
   readFilters,
   readingOf,
@@ -570,6 +568,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const value = el.type === 'checkbox' ? el.checked : el.value;
     const key = el.dataset.key ?? '';
     const id = el.dataset.id ?? '';
+    const number = el.dataset.num ? this._number(el) : null;
+    if (number === undefined) return;
     switch (kind) {
       case 'filter':
         this._setFilter(key, String(value));
@@ -579,7 +579,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         this._render();
         return;
       case 'reading-field': {
-        const v = key === 'page' || key === 'read_count' ? intOrNull(value) : String(value) || null;
+        const v = el.dataset.num ? number : String(value) || null;
         await this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v });
         return;
       }
@@ -598,7 +598,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       case 'person': {
         const fields: Fields = { person_id: id };
         if (key === 'share_reading') fields.share_reading = Boolean(value);
-        if (key === 'yearly_goal') fields.yearly_goal = intOrNull(value);
+        if (key === 'yearly_goal') fields.yearly_goal = number;
         if (key === 'wishlist_todo') fields.wishlist_todo = String(value) || null;
         await this._run('set_person_settings', fields, t('settings.saved'));
         return;
@@ -982,6 +982,11 @@ export class HomeKeeperLibraryTab extends HTMLElement {
 
   // ── Dialog submit ──────────────────────────────────────────────────────────
 
+  /** The number in a field, or null if it is empty. A bad one gets a message, and the result is undefined. */
+  private _number(input: HTMLInputElement): number | null | undefined {
+    return readNumber(input, input.dataset.num === 'decimal' ? t('dialog.need_number') : t('dialog.need_whole_number'));
+  }
+
   private async _submitDialog(form: HTMLFormElement, coverAsked = false): Promise<void> {
     const state = this._dialog;
     if (!state || state.busy) return;
@@ -989,6 +994,15 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const str = (name: string) => String(data.get(name) ?? '').trim();
     const on = (name: string) => data.get(name) === 'on';
     const d = state.dialog;
+    const fieldsOfNumbers = [...form.querySelectorAll<HTMLInputElement>('input[data-num]')];
+    const numbers = Object.fromEntries(fieldsOfNumbers.map((input) => [input.name, this._number(input)]));
+    const bad = fieldsOfNumbers.find((input) => numbers[input.name] === undefined);
+    if (bad) {
+      // The field can be in a closed part of the form.
+      bad.closest('details')?.setAttribute('open', '');
+      bad.focus();
+      return;
+    }
     if (d.kind === 'scan-title' && !coverAsked) {
       // A new photo deletes the custom photo that the book has now. Ask before anything is saved.
       const cover = data.get('cover');
@@ -1033,9 +1047,9 @@ export class HomeKeeperLibraryTab extends HTMLElement {
             authors: splitList(str('authors')),
             publisher: str('publisher'),
             published: str('published'),
-            pages: intOrNull(str('pages')),
+            pages: numbers.pages,
             language: str('language') || null,
-            series: series ? { name: series, number: numberOrNull(str('series_number')) } : null,
+            series: series ? { name: series, number: str('series_number').replace(',', '.') || null } : null,
             subjects: splitList(str('subjects')),
             tags: splitList(str('tags')),
             description: str('description'),
@@ -1063,8 +1077,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           for (const name of ['subtitle', 'publisher', 'published']) if (str(name)) fields[name] = str(name);
           const authors = splitList(str('authors'));
           if (authors.length) fields.authors = authors;
-          const pages = intOrNull(str('pages'));
-          if (pages !== null) fields.pages = pages;
+          if (numbers.pages !== null) fields.pages = numbers.pages;
           await api.call('update_book', fields);
           const format = str('format');
           if (d.copyId && format && format !== this._idx?.copy.get(d.copyId)?.format) {
@@ -1089,8 +1102,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
             condition: str('condition') || null,
             acquired: str('acquired') || null,
             acquired_from: str('acquired_from'),
-            price: numberOrNull(str('price')),
-            value: numberOrNull(str('value')),
+            price: numbers.price,
+            value: numbers.value,
             signed: on('signed'),
             first_edition: on('first_edition'),
             note: str('note'),
@@ -1173,7 +1186,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           else {
             const res = await api.call('add_bookcase', { room_id: d.roomId, ...fields });
             const caseId = replyId(res, 'bookcase');
-            const n = Math.min(20, intOrNull(str('shelves')) ?? 0);
+            const n = Math.min(20, numbers.shelves ?? 0);
             for (let i = 1; caseId && i <= n; i++) {
               await api.call('add_shelf', { bookcase_id: caseId, name: t('dialog.shelf_default', { n: i }), order: i });
             }

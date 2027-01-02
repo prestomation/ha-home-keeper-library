@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 
+import pytest
 from ha_harness import (
     async_capture_events,
     async_fire_time_changed,
@@ -364,7 +365,7 @@ async def test_a_change_during_a_pass_is_not_lost(
     assert [c["due"] for c in _calls(hass, "update_task")] == [_due(40), _due(50)]
 
 
-async def test_home_keeper_that_lists_no_new_task_gets_2_at_most(
+async def test_home_keeper_that_lists_no_new_task_gets_3_at_most(
     hass, setup_entry, call, monkeypatch
 ) -> None:
     copy = await _copy(call)
@@ -381,7 +382,7 @@ async def test_home_keeper_that_lists_no_new_task_gets_2_at_most(
     data = {"direction": "out", "copy_id": copy["id"], "party": "Z", "due": _due(30)}
     await store.add_loan({**data, "book_id": copy["book_id"]})
     await hass.async_block_till_done(wait_background_tasks=True)
-    assert len(_calls(hass, "add_task")) == 2
+    assert len(_calls(hass, "add_task")) == 3
 
 
 async def _change_once(hass, sync, monkeypatch, service: str, change) -> None:
@@ -542,3 +543,42 @@ async def test_a_task_of_a_restore_that_the_user_deletes_stays_away(
     stored = _loan(setup_entry, loan)
     assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
     assert len(_calls(hass, "add_task")) == 1
+
+
+async def test_a_late_event_of_a_deleted_task_keeps_the_refusal(
+    hass, setup_entry, call
+) -> None:
+    """Home Keeper takes the task off its list, saves, and only then fires the event."""
+    loan = await _lend(call)
+    await _settle(hass)
+    store = setup_entry.runtime_data.store
+    old = _fake(hass)["tasks"].pop(_loan(setup_entry, loan)["hk_task_id"])
+    # Another change starts a pass before the event.
+    await store.update_loan(loan["id"], {"note": "x"})
+    await _settle(hass)
+    assert len(_fake(hass)["tasks"]) == 1
+    data = {"task_id": old["id"], "source": old["source"], "origin": None}
+    hass.bus.async_fire("home_keeper_task_deleted", data)
+    await hass.async_block_till_done()
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert _fake(hass)["tasks"] == {}
+
+
+@pytest.mark.parametrize("linked", [True, False])
+async def test_an_old_done_task_is_no_refusal(hass, setup_entry, call, linked) -> None:
+    """The user deletes it before the first list after a start, or later."""
+    loan = await _lend(call)
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    task_id = stored["hk_task_id"]
+    if not linked:
+        stored["hk_task_id"] = None
+    source = {"home_keeper_library": {"loan_id": loan["id"]}}
+    data = {"task_id": "old", "source": source, "origin": None}
+    hass.bus.async_fire("home_keeper_task_deleted", data)
+    await hass.async_block_till_done()
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (task_id, True)

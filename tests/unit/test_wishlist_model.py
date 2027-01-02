@@ -38,6 +38,15 @@ class TodoList:
         self.empty_for = 0
         self.silent = False
         self.refuses = False
+        # A call gets no answer. The item comes later, or it is lost.
+        self.times_out = False
+        # The same for the next call only, and its item is lost.
+        self.loses_one = False
+        self.arriving: list[dict[str, Any]] = []
+
+    def arrive(self) -> None:
+        self.items += self.arriving
+        self.arriving = []
 
     def read(self) -> list[dict[str, Any]] | None:
         if self.silent:
@@ -48,7 +57,14 @@ class TodoList:
         return not (self.empty or self.silent or self.refuses)
 
     def heal(self) -> None:
-        self.empty = self.silent = self.refuses = False
+        self.empty = self.silent = self.refuses = self.times_out = self.loses_one = (
+            False
+        )
+        self.arrive()
+
+
+class Stopped(Exception):
+    """Home Assistant stops or reloads the library during a call."""
 
 
 class Wishlist(RuleBasedStateMachine):
@@ -76,6 +92,8 @@ class Wishlist(RuleBasedStateMachine):
         # A user makes this change after so many calls of the sync.
         self.during: Callable[[], None] | None = None
         self.during_in = 0
+        # The library stops in the next call that adds an item. The item comes or not.
+        self.stop: bool | None = None
 
     # ── The sync of ``wishlist_sync.py`` ─────────────────────────────────────
 
@@ -88,6 +106,14 @@ class Wishlist(RuleBasedStateMachine):
         self.during_in -= 1
 
     def _sync(self) -> None:
+        try:
+            self._run()
+        except Stopped:
+            self.absent = {}
+            self._run()
+        self._check()
+
+    def _run(self) -> None:
         self.passes.start_run()
         step = p.Next.PASS
         while step is p.Next.PASS:
@@ -99,26 +125,36 @@ class Wishlist(RuleBasedStateMachine):
             self._wait_for_an_answer()
             plan = w.plan_sync(self.state, lists, now=self.now, absent=self.absent)
             self.absent = plan.absent
-            plan.keep([op for op in plan.calls(self.lists) if self._call(op)])
+            plan.keep([op for op in plan.calls(self.lists) if self._call(plan, op)])
             w.apply_plan(self.state, plan)
             step = self.passes.end(p.PassResult(changed=not plan.empty))
         assert step is p.Next.NOTHING
-        self._check()
 
-    def _call(self, op: w.RemoveOp | w.AddOp) -> bool:
+    def _call(self, plan: w.SyncPlan, op: w.RemoveOp | w.AddOp) -> bool:
+        if isinstance(op, w.AddOp) and not w.begin_add(self.state, plan, op):
+            return False
         self._wait_for_an_answer()
         todo = self.lists.get(op.entity_id)
         if todo is None or todo.silent or todo.refuses:
             return False
         if isinstance(op, w.RemoveOp):
             todo.items = [item for item in todo.items if item["uid"] != op.uid]
-        else:
-            self._add(todo, op)
-        return True
-
-    def _add(self, todo: TodoList, op: w.AddOp) -> None:
+            return True
         item = {"uid": self._new_id("u"), "summary": op.summary}
-        todo.items.append({**item, "status": "needs_action"})
+        todo.arriving.append({**item, "status": "needs_action"})
+        if self.stop is not None:
+            comes, self.stop = self.stop, None
+            if not comes:
+                todo.arriving.pop()
+            raise Stopped
+        if todo.loses_one:
+            todo.loses_one = False
+            todo.arriving.pop()
+            return False
+        if todo.times_out:
+            return False
+        todo.arrive()
+        return True
 
     def _new_id(self, kind: str) -> str:
         self.ids += 1
@@ -360,7 +396,12 @@ class Wishlist(RuleBasedStateMachine):
     # ── The problems of a list ───────────────────────────────────────────────
 
     @precondition(lambda self: self.lists)
-    @rule(index=PICK, problem=st.sampled_from(["empty", "silent", "refuses"]))
+    @rule(
+        index=PICK,
+        problem=st.sampled_from(
+            ["empty", "silent", "refuses", "times_out", "loses_one"]
+        ),
+    )
     def a_list_gets_a_problem(self, index: int, problem: str) -> None:
         name = sorted(self.lists)[index % len(self.lists)]
         setattr(self.lists[name], problem, True)
@@ -370,6 +411,7 @@ class Wishlist(RuleBasedStateMachine):
     def time_passes(self, seconds: int) -> None:
         """A list shows no items for less than 10 minutes."""
         for todo in self.lists.values():
+            todo.arrive()
             todo.empty_for += seconds
             if not todo.empty or todo.empty_for >= w.ABSENT_SECONDS:
                 todo.empty, todo.empty_for = False, 0
@@ -377,12 +419,29 @@ class Wishlist(RuleBasedStateMachine):
         self.now += seconds
         self._sync()
 
+    @rule(book_id=BOOKS, person_id=PEOPLE, comes=st.booleans(), late=st.booleans())
+    def the_library_stops_while_it_adds_an_item(
+        self, book_id: str, person_id: str, comes: bool, late: bool
+    ) -> None:
+        """With *late*, the first read after the stop does not have the item."""
+        self._wait()
+        name = self.selected[person_id]
+        if name in self.lists and not late:
+            self.lists[name].empty = False
+        self.stop = comes
+        self.wish(book_id, person_id, True, False)
+        self.stop = None
+        if name in self.lists and not late:
+            self.lists[name].arrive()
+            self._sync()
+
     @precondition(lambda self: self.lists)
     @rule(index=PICK)
     def a_list_loses_its_items_2_times(self, index: int) -> None:
         """Each time is short, but the 2 together are not."""
         for other in self.lists.values():
             other.empty = False
+            other.arrive()
         self._sync()
         todo = self.lists[sorted(self.lists)[index % len(self.lists)]]
         for _ in range(2):

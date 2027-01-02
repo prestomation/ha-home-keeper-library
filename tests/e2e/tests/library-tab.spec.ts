@@ -58,6 +58,25 @@ test.describe('Library tab', { tag: '@responsive' }, () => {
     await expect(dialog).toHaveCount(0);
   });
 
+  test('a price that is no number shows a message and keeps the old price', async ({ page }) => {
+    const book = await lendableBook();
+    const copy = (await adminState()).copies.find((c: { book_id: string }) => c.book_id === book.id);
+    const tab = await openTab(page, `/books/${book.id}`);
+    await tab.locator(`[data-k="ec-${copy.id}"]`).click();
+    const dialog = tab.locator('.hkl-dialog');
+    const price = dialog.locator('[name="price"]');
+    await price.fill('$15');
+    await dialog.locator('[data-k="d-submit"]').click();
+    await expect(dialog.locator('.hkl-field-error')).toHaveText('Enter only a number, such as 1234.50.');
+    await expect(price).toHaveValue('$15');
+    await expect(price).toBeFocused();
+    const box = await dialog.locator('.hkl-field-error').boundingBox();
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    const after = (await adminState()).copies.find((c: { id: string }) => c.id === copy.id);
+    expect(after.price).toBe(copy.price);
+    await dialog.locator('[data-k="d-cancel"]').click();
+  });
+
   test('a cover loads through a signed URL', async ({ page }) => {
     const book = await bookByTitle('Piranesi');
     expect(book.cover_url).toMatch(/^\/api\/home_keeper_library\/cover\//);

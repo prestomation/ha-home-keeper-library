@@ -59,7 +59,10 @@ class LoanTasks(RuleBasedStateMachine):
         self.links: dict[str, str] = {}
         self.deleting: set[str] = set()
         self.deleted: set[str] = set()
-        self.passes = p.Passes(2)
+        self.replaced: dict[str, str] = {}
+        # The deletions that Home Keeper still has to tell. It saves its file first.
+        self.events: list[dict[str, Any]] = []
+        self.passes = p.Passes(3)
         # A user makes this change after so many calls of the sync.
         self.during: Callable[[], None] | None = None
         self.during_in = 0
@@ -78,11 +81,22 @@ class LoanTasks(RuleBasedStateMachine):
         return {"task_id": task["id"], "source": task["source"]}
 
     def _delete_task(self, task_id: str) -> None:
-        event = self._event(self.tasks.pop(task_id))
-        if task_id not in self.deleting:
-            self.deleted.add(task_id)
-        if loan_id := lt.loan_without_task(self.loans, event, self.deleting):
+        self._note_deleted(self._event(self.tasks.pop(task_id)))
+
+    def _note_deleted(self, event: dict[str, Any]) -> None:
+        """The event of a deletion, as in ``loan_sync._on_deleted``."""
+        if event["task_id"] not in self.deleting:
+            self.deleted.add(event["task_id"])
+        if loan_id := lt.loan_without_task(
+            self.loans, event, self.deleting, self.replaced
+        ):
             self.loans[loan_id].update(hk_task_id=None, add_task=False)
+            self.passes.request()
+
+    def _tell_the_late_deletions(self) -> None:
+        events, self.events = self.events, []
+        for event in events:
+            self._note_deleted(event)
 
     def _wait_for_an_answer(self) -> None:
         """A user can change something while a call runs."""
@@ -149,7 +163,9 @@ class LoanTasks(RuleBasedStateMachine):
         self.links.update(lt.task_links(self.loans))
         tasks = m.clone(list(self.tasks.values()))
         self._wait_for_an_answer()
-        return lt.plan_reconcile(self.loans, tasks, self.entry, self.links)
+        return lt.plan_reconcile(
+            self.loans, tasks, self.entry, self.links, self.replaced
+        )
 
     def _sync(self) -> None:
         self.passes.start_run()
@@ -158,6 +174,7 @@ class LoanTasks(RuleBasedStateMachine):
             self.passes.begin()
             self.deleted.clear()
             plan = self._plan()
+            self.replaced = plan.replaced
             refused = [self._do(op) for op in plan.steps(lambda: self.loans)]
             step = self.passes.end(p.PassResult(plan.changes_loans, any(refused)))
         self.during = None
@@ -368,6 +385,59 @@ class LoanTasks(RuleBasedStateMachine):
             del self.tasks[task_id]
         self._changed()
 
+    @precondition(lambda self: self.tasks and not self.home_keeper_is_off)
+    @rule(index=PICK, passes=st.integers(0, 3), calls=CALLS)
+    def home_keeper_tells_of_a_deletion_late(
+        self, index: int, passes: int, calls: int
+    ) -> None:
+        """The list lacks the task first, and a pass can add a new one."""
+        task_id = self._pick(self.tasks, index)
+        event = self._event(self.tasks[task_id])
+        loan = self.loans.get(str(lt.loan_id_of(event)))
+        if loan is None or loan["hk_task_id"] != task_id or not lt.wants_task(loan):
+            return
+        if lt.task_is_completed(self.tasks[task_id]):
+            return
+        del self.tasks[task_id]
+        self.events.append(event)
+        self.refused.add(loan["id"])
+        if passes:
+            # The event comes between 2 calls of the last pass, or after it.
+            late, self.behind = self.behind, True
+            for left in reversed(range(passes)):
+                if not left:
+                    self.during, self.during_in = self._tell_the_late_deletions, calls
+                if not self.waits:
+                    self._sync()
+            self.during = None
+            self.behind = self.behind or late
+        self._tell_the_late_deletions()
+        self._changed()
+
+    @precondition(lambda self: self.loans and not self.behind)
+    @rule(index=PICK, linked=st.booleans())
+    def a_user_deletes_an_old_done_task(self, index: int, linked: bool) -> None:
+        """The task of a loan that is open again is no refusal of its new task."""
+        loan_id = self._pick(self.loans, index)
+        loan = self.loans[loan_id]
+        linked_before = loan["hk_task_id"]
+        source = {lt.SOURCE_KEY: {"loan_id": loan_id}}
+        managed_by = {"config_entry_id": self.entry}
+        old = self._add_task(
+            {"due": "2026-12-24", "source": source, "managed_by": managed_by}
+        )
+        self._complete_task(old)
+        if not linked and self._is_own(
+            self.tasks.get(loan["hk_task_id"], self.tasks[old])
+        ):
+            # The library stopped before it saved the link to the new task.
+            loan["hk_task_id"] = None
+        self._delete_task(old)
+        self._changed()
+        if loan["hk_task_id"] != linked_before:
+            # A backup from before can know the task of an older installation.
+            self.backup = m.clone((self.loans, self.ended, self.refused))
+
     @precondition(lambda self: not self.home_keeper_is_off)
     @rule(
         index=PICK,
@@ -394,6 +464,7 @@ class LoanTasks(RuleBasedStateMachine):
         self.today += timedelta(days=days)
         self.waits = False
         self.links = {}
+        self.replaced = {}
         self._changed()
 
     @precondition(lambda self: not self.behind)
@@ -402,6 +473,7 @@ class LoanTasks(RuleBasedStateMachine):
         """The document stays, and the tasks have the id of the old config entry."""
         self.entry = self._new_id("entry")
         self.links = {}
+        self.replaced = {}
         self._changed()
 
     @precondition(lambda self: self.loans and not self.behind)

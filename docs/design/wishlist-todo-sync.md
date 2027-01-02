@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/pass_runner.py
   - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: f2e85da958e4
+source_hash: 139d1becb703
 ---
 
 # Wishlist and to-do sync
@@ -39,11 +39,11 @@ bought. The sync follows the design of the shopping sync of Home Keeper.
 
 ### Records
 
-A book on a wishlist has `wishlist: {person_id, buy, added_at, todo_uid, todo_entity,
-bought}`. `add_to_wishlist` takes a `book_id`, an ISBN or a title, and adds the book when
-none matches. `update_wishlist` changes `buy` or the person. `remove_from_wishlist`
-removes the entry. `got_wishlist_book` adds a copy and removes the entry in 1 change. A
-person's list is `wishlist_todo` in the `people` section.
+A book on a wishlist has `wishlist: {person_id, buy, added_at, todo_uid, todo_entity, bought}`.
+During a sync it can also have `todo_summary` and `todo_late`. `add_to_wishlist` takes a `book_id`,
+an ISBN or a title, and adds the book when none matches. `update_wishlist` changes `buy` or the
+person. `remove_from_wishlist` removes the entry. `got_wishlist_book` adds a copy and removes the
+entry in 1 change. A person's list is `wishlist_todo` in the `people` section.
 
 ### Planner
 
@@ -56,6 +56,10 @@ document, the items of each list, the summary template and the time, and returns
   new item: an open item with the same summary that no other book holds. Until then,
   `todo_uid` is None, `todo_summary` has the text of the item, and the sync does not add the
   item a second time. An item that no read finds is gone, and `buy` turns off;
+- a call that fails, needs too long or is cancelled can still add the item. So
+  `wishlist.begin_add` writes the link with `todo_late` before the call. A call that works removes
+  `todo_late`. A late item that is gone clears the link, `buy` stays on, and the sync adds the
+  item again;
 - an entry that has no item takes an open orphan with the same summary back;
 - a bound item that is gone turns `buy` off, so the sync does not add it again against
   the choice of the user who deleted it;
@@ -72,7 +76,7 @@ first such read, in memory only. `wishlist.apply_plan` writes a plan into the do
 `wishlist.rename_list` follows a list that gets another entity id.
 
 `tests/unit/test_wishlist_model.py` runs these functions with lists that load late, lose items,
-refuse calls, get a new entity id or go away.
+refuse calls, give no answer, get a new entity id or go away. The library also stops during a call.
 
 ### Sync
 
@@ -82,9 +86,9 @@ minutes. A pass reads each list with the `todo` service `get_items`, and applies
 that worked (`SyncPlan.keep`), with `LibraryStore.apply_wishlist_plan`. A step for a book whose
 wishlist entry changed after the plan has no effect (`SyncPlan.entries`). A pass that changed the
 store runs again, so a new item is bound in the same run. A change during a pass also starts one
-more pass. 1 run has at most 10 passes (`passes.Passes`, see [loans](loans-home-keeper.md#sync)).
-A lock runs 1 run at a time. A list with the state `unknown` or `unavailable` is a list that does
-not answer.
+more pass. A pass writes nothing after the config entry unloads. 1 run has at most 10 passes
+(`passes.Passes`, see [loans](loans-home-keeper.md#sync)). A lock runs 1 run at a time. A list with
+the state `unknown` or `unavailable` is a list that does not answer.
 
 The summary comes from `backend_strings` `item.summary` in the Home Assistant language.
 `wishlist_sync.todo_lists` has the lists that a person can use. `list_todo_entities`,
@@ -97,6 +101,9 @@ to it.
 
 - **Bind by summary** over **store the uid at once**: `add_item` gives no uid back.
   2 books with the same summary on 1 list bind in order.
+- **Save before each add call** over **save only the result**: each new item costs 1 more save,
+  but a time-out or a reload does not give a book a 2nd item. The cost: after a refused call, the
+  sync tries again only after 10 minutes.
 - **Buy turns off on a deleted item** over **add it again**: the user who deleted the item
   decided. An admin turns **Buy** on again to put it back.
 - **A sweep every 10 minutes** over **only state changes**: a missed state change delays
@@ -104,6 +111,6 @@ to it.
 
 ## One-way doors
 
-- The `wishlist` block of a book and the `wishlist_todo` setting of a person.
+- The `wishlist` block of a book, with `todo_late`, and the `wishlist_todo` setting of a person.
 - The item summary format, because the bind step matches it.
 - `bought` as the end state of an entry.

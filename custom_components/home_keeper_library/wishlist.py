@@ -22,6 +22,9 @@ The rules follow the shopping sync of Home Keeper (``shopping.py``):
 * ``todo.add_item`` returns no uid. An added item has only its list in the
   document until a read finds an open item with the same summary that no other
   book holds. The sync does not add it a second time.
+* A call that fails, needs too long or is cancelled can still add the item. So
+  :func:`begin_add` records the item as late before the call. If no read for
+  :data:`ABSENT_SECONDS` finds a late item, the sync adds it again.
 * If a bound item is gone from the list, ``buy`` turns off. The sync does not
   add the item again against the choice of the person who deleted it.
 * An item that its book does not want is a row in ``todo_orphans``. The row stays
@@ -158,7 +161,7 @@ class SyncPlan:
         return [*self.removes, *(op for op in self.adds if op.entity_id in usable)]
 
     def keep(self, done: Container[RemoveOp | AddOp]) -> None:
-        """Keep only the calls that worked. The next pass tries the other ones again."""
+        """Keep only the calls that worked. A later pass tries the other ones again."""
         self.removes = [op for op in self.removes if op in done]
         self.adds = [op for op in self.adds if op in done]
 
@@ -251,11 +254,12 @@ def plan_sync(
         if entry.get("todo_uid") and entry.get("todo_entity"):
             held.add((entry["todo_entity"], entry["todo_uid"]))
 
-    def order(book_id: str) -> tuple[bool, str]:
+    def order(book_id: str) -> tuple[bool, bool, str]:
         # A book with a link goes first. Another book with the same summary then
-        # cannot take the item that was added for it.
+        # cannot take the item that was added for it. A late item maybe never comes, so
+        # its book goes after the ones whose call worked.
         entry = state["books"][book_id].get("wishlist") or {}
-        return not entry.get("todo_entity"), book_id
+        return not entry.get("todo_entity"), bool(entry.get("todo_late")), book_id
 
     for book_id in sorted(state["books"], key=order):
         book = state["books"][book_id]
@@ -291,7 +295,8 @@ def plan_sync(
         elif not linked:
             plan.adds.append(AddOp(book_id, entity_id, summary))
         elif is_gone(entity_id, uid or book_id):
-            plan.unbinds.append(UnbindOp(book_id, buy_off=True))
+            buy_off = not entry.get("todo_late")
+            plan.unbinds.append(UnbindOp(book_id, buy_off=buy_off))
 
     unseen = Counter(
         (o["entity_id"], o["summary"]) for o in state["todo_orphans"] if not o["uid"]
@@ -335,13 +340,30 @@ def orphan_item(state: dict[str, Any], entry: dict[str, Any] | None) -> None:
         state["todo_orphans"].append({**row, "summary": entry["todo_summary"]})
 
 
+def begin_add(state: dict[str, Any], plan: SyncPlan, op: AddOp) -> bool:
+    """Record in *state* that the next call adds an item.
+
+    Return False, with no change, if the wishlist entry changed after the plan.
+    """
+    entry = (state["books"].get(op.book_id) or {}).get("wishlist")
+    if not entry or plan.entries.get(op.book_id) != entry:
+        return False
+    entry.update(_late_link(op))
+    return True
+
+
+def _late_link(op: AddOp) -> dict[str, Any]:
+    link = {"todo_entity": op.entity_id, "todo_uid": None, "todo_summary": op.summary}
+    return {**link, "todo_late": True}
+
+
 def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
     """Write a plan into *state*. Return the ids of the books that a user sees change.
 
     Each step in ``adds`` and ``removes`` is a call that worked. The document can
     be different from the one of the plan, because a user can change it during a
     call. A step for a book with another wishlist entry now has no effect, and the next
-    pass plans it again. An item that was added is always recorded.
+    pass plans it again. :func:`begin_add` recorded each item that was added.
     """
     changed: list[str] = []
     # The orphan rows that have no more use.
@@ -355,15 +377,13 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
         return entry if plan.entries.get(book_id) == entry else {}
 
     for add in plan.adds:
-        link = {"todo_entity": add.entity_id, "todo_summary": add.summary}
-        if entry := entry_of(add.book_id):
-            entry.update(link, todo_uid=None)
-        else:
-            orphan_item(state, link)
+        entry = entry_of(add.book_id)
+        if _late_link(add).items() <= entry.items():
+            del entry["todo_late"]
     for bind in plan.binds:
         if entry := planned_entry(bind.book_id):
+            _unlink(entry)
             entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
-            entry.pop("todo_summary", None)
             dropped.add((bind.entity_id, bind.uid))
     for bought in plan.bought:
         if entry := planned_entry(bought.book_id):
@@ -402,7 +422,8 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
 
 def _unlink(entry: dict[str, Any]) -> None:
     entry.update(todo_entity=None, todo_uid=None)
-    entry.pop("todo_summary", None)
+    for key in ("todo_summary", "todo_late"):
+        entry.pop(key, None)
 
 
 def _unseen_row(

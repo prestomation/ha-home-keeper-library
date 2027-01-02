@@ -307,10 +307,10 @@ function readingSection(ctx: ViewCtx, book: Book): string {
   const pick = ctx.lib.people.length > 1
     ? `<label class="hkl-inline">${escapeHTML(t('common.person'))} <select data-chg="reading-person" data-k="rp">${options(ctx.lib.people.map((p) => [p.id, p.name]), pid)}</select></label>`
     : `<span class="hkl-muted">${escapeHTML(t('common.person'))} ${escapeHTML(ctx.idx.person.get(pid ?? '')?.name ?? '')}</span>`;
-  const pageField = `<label class="hkl-field small">${escapeHTML(t('book.page'))}<input type="number" min="0" inputmode="numeric" data-chg="reading-field" data-key="page" data-k="r-page" value="${escapeHTML(row?.page ?? '')}" /></label>`;
+  const pageField = `<label class="hkl-field small">${escapeHTML(t('book.page'))}<input type="number" min="0" inputmode="numeric" data-chg="reading-field" data-key="page" data-num="whole" data-k="r-page" value="${escapeHTML(row?.page ?? '')}" /></label>`;
   const started = `<label class="hkl-field small">${escapeHTML(t('book.started'))}<input type="date" data-chg="reading-field" data-key="started" data-k="r-started" value="${escapeHTML(row?.started ?? '')}" /></label>`;
   const finished = `<label class="hkl-field small">${escapeHTML(t('book.finished'))}<input type="date" data-chg="reading-field" data-key="finished" data-k="r-finished" value="${escapeHTML(row?.finished ?? '')}" /></label>`;
-  const count = `<label class="hkl-field small">${escapeHTML(t('book.read_count'))}<input type="number" min="0" data-chg="reading-field" data-key="read_count" data-k="r-count" value="${escapeHTML(row?.read_count ?? 0)}" /></label>`;
+  const count = `<label class="hkl-field small">${escapeHTML(t('book.read_count'))}<input type="number" min="0" data-chg="reading-field" data-key="read_count" data-num="whole" data-k="r-count" value="${escapeHTML(row?.read_count ?? 0)}" /></label>`;
   return `<section class="hkl-card">
     <div class="hkl-card-head"><h2>${escapeHTML(t('book.reading_status'))}</h2>${pick}</div>
     <div class="hkl-reading">

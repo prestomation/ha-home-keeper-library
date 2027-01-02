@@ -745,20 +745,35 @@ export function dueState(due: string | null | undefined, today: string): { kind:
   return { kind: days <= 3 ? 'soon' : 'later', days };
 }
 
-/** A whole number from a form value, or null for an empty or bad value. */
-export function intOrNull(value: unknown): number | null {
+// 1 to 3 digits, then groups of 3 with the same separator, and maybe a decimal part.
+const GROUPED = /^([1-9]\d{0,2}(?:([.,' \u00a0\u202f\u2019])\d{3})(?:\2\d{3})*)(?:([.,])(\d+))?$/;
+const PLAIN = /^(?:\d+[.,]?\d*|[.,]\d+)$/;
+
+/**
+ * The number in *value*, the text of a form field. Empty text gives null. Text that is
+ * not a number gives undefined, and a caller must not save it as an empty field.
+ *
+ * The decimal separator is a point or a comma. `1,234` can be 1234 or 1.234, so it
+ * gives undefined. But if the field has still the text *shown* of the stored number,
+ * the result is that number.
+ */
+export function parseNumber(value: unknown, shown: unknown = ''): number | null | undefined {
   const s = String(value ?? '').trim();
   if (!s) return null;
-  const n = Number(s);
-  return Number.isInteger(n) ? n : null;
+  if (s === String(shown ?? '')) return Number(s);
+  const [, whole, group, decimal, rest] = GROUPED.exec(s) ?? [];
+  if (whole) {
+    const known = decimal ? decimal !== group : whole.length > 7 || !'.,'.includes(group);
+    return known ? Number(`${whole.replace(/\D/g, '')}.${rest ?? ''}`) : undefined;
+  }
+  return PLAIN.test(s) ? Number(s.replace(',', '.')) : undefined;
 }
 
-/** A number from a form value, or null for an empty or bad value. */
-export function numberOrNull(value: unknown): number | null {
-  const s = String(value ?? '').trim().replace(',', '.');
+/** The whole number in *value*, null for empty text, or undefined for any other text. */
+export function parseWhole(value: unknown): number | null | undefined {
+  const s = String(value ?? '').trim();
   if (!s) return null;
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  return /^\d+$/.test(s) ? Number(s) : undefined;
 }
 
 /** A comma list from a form as a list of trimmed values. */
