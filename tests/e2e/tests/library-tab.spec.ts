@@ -146,6 +146,14 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     await expect(started).toHaveValue('2024-03-04');
     await expect.poll(async () => (await row()).started).toBe('2024-03-04');
     expect(sent.filter((text) => /"started":"0/.test(text))).toEqual([]);
+    // Another user sets the date while this one is not complete.
+    const finished = tab.locator('[data-k="r-finished"]');
+    await finished.focus();
+    await finished.pressSequentially('0304');
+    await restoreReading(bookId, 'alex', { ...(await row()), finished: '2025-01-01', page: 8 });
+    await expect(tab.locator('[data-k="r-page"]')).toHaveValue('8');
+    await page.keyboard.type('2026', { delay: 100 });
+    await expect(finished).toHaveValue('2026-03-04');
     const count = tab.locator('[data-k="r-count"]');
     await count.selectText();
     await page.keyboard.press('1');
@@ -157,18 +165,34 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     await expect.poll(async () => (await row()).read_count).toBe(15);
   });
 
-  test('a press that starts before a refresh and ends after it still works', async ({ page }) => {
-    const tab = await openTab(page, `/books/${bookId}`);
-    // The press takes the focus from the page field, and that saves the page.
-    await tab.locator('[data-k="r-page"]').fill('31');
-    const button = tab.locator('[data-k="star-4"]');
-    await button.hover();
-    await page.mouse.down();
-    await expect.poll(async () => (await bookByTitle(TITLE)).reading.alex.page).toBe(31);
-    await page.waitForTimeout(500);
-    await page.mouse.up();
-    await expect(tab.locator('.hkl-star.on')).toHaveCount(4);
-  });
+  for (const way of ['mouse', 'finger', 'space bar']) {
+    test(`a press with the ${way} works if the data refreshes during it`, async ({ page }) => {
+      const tab = await openTab(page, `/books/${bookId}`);
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      const button = tab.locator('[data-k="star-4"]');
+      await button.hover();
+      const box = (await button.boundingBox())!;
+      const touchPoints = [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }];
+      const press = {
+        mouse: [() => page.mouse.down(), () => page.mouse.up()],
+        finger: [
+          () => cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints }),
+          () => cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }),
+        ],
+        'space bar': [() => button.focus().then(() => page.keyboard.down('Space')), () => page.keyboard.up('Space')],
+      }[way]!;
+      const gone = await button.elementHandle();
+      await press[0]();
+      const row = (await bookByTitle(TITLE)).reading.alex;
+      await restoreReading(bookId, 'alex', { ...row, page: 31 });
+      await page.waitForTimeout(300);
+      expect(await gone!.evaluate((el) => el.isConnected), 'the button stays during the press').toBe(true);
+      await press[1]();
+      await expect(tab.locator('.hkl-star.on')).toHaveCount(4);
+      await expect(tab.locator('[data-k="r-page"]')).toHaveValue('31');
+    });
+  }
 
   test('sets the reading status and the rating', async ({ page }) => {
     const tab = await openTab(page, `/books/${bookId}`);

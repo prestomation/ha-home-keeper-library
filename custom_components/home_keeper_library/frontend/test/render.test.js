@@ -53,6 +53,37 @@ describe('renderKeepFocus', () => {
     render(field('2024-01-01'));
     expect($('f')).toBe(input);
     expect(set).not.toHaveBeenCalled();
+    expect(input.getAttribute('value')).toBe('');
+  });
+
+  describe('a focused select', () => {
+    const select = (value, names = ['a', 'b', 'c'], tag = 'div') =>
+      `<${tag} data-of="b1"><select data-k="f">${names.map((n) => `<option value="${n}"${n === value ? ' selected' : ''}>${n}</option>`).join('')}</select></${tag}>`;
+    const open = (html) => {
+      render(html);
+      $('f').focus();
+      return [$('f'), $('f').options[0]];
+    };
+
+    it('stays in the page with its list, and shows the new value', () => {
+      const [input, option] = open(select('a'));
+      render(select('b'));
+      expect([$('f') === input, input.options[0] === option, input.value]).toEqual([true, true, 'b']);
+      expect(root.activeElement).toBe(input);
+    });
+
+    it('gets new options', () => {
+      const [input] = open(select('a'));
+      render(select('d', ['a', 'd']));
+      expect([$('f') === input, [...input.options].map((o) => o.text), input.value]).toEqual([true, ['a', 'd'], 'd']);
+    });
+
+    it.each([[['a', 'b', 'c']], [['a', 'c']]])('keeps a choice in a form that is not saved, with the options %s', (names) => {
+      const [input] = open(select('a', undefined, 'form'));
+      input.value = 'c';
+      render(select('a', names, 'form'));
+      expect([$('f') === input, input.value]).toEqual([true, 'c']);
+    });
   });
 
   it('keeps a focused text area with its caret', () => {
@@ -82,12 +113,12 @@ describe('renderKeepFocus', () => {
 });
 
 describe('watchPress', () => {
-  const fire = (target, type) => target.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+  const fire = (target, type, more = {}) => target.dispatchEvent(Object.assign(new Event(type, { bubbles: true, composed: true }), more));
   let draw;
   let mustWait;
   beforeEach(() => {
     vi.useFakeTimers();
-    box.innerHTML = '<button><span>B</span></button><i>x</i>';
+    box.innerHTML = '<button><span>B</span></button><i>x</i><label>L<input type="checkbox"></label><label><select></select></label><input type="text">';
     draw = vi.fn(() => mustWait());
     mustWait = watchPress(root, draw);
   });
@@ -101,6 +132,47 @@ describe('watchPress', () => {
     vi.runAllTimers();
     expect(draw).toHaveBeenCalledTimes(1);
     expect(mustWait()).toBe(false);
+  });
+
+  it('waits for the click that comes some time after the release', () => {
+    fire(box.querySelector('button'), 'pointerdown');
+    mustWait();
+    fire(window, 'pointerup');
+    vi.advanceTimersByTime(100);
+    expect(draw).not.toHaveBeenCalled();
+    fire(box.querySelector('button'), 'click');
+    vi.advanceTimersByTime(0);
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['button', 'input[type="checkbox"]'])('waits for a press of the space bar on %s', (selector) => {
+    const target = box.querySelector(selector);
+    fire(target, 'keydown', { key: ' ' });
+    expect(mustWait()).toBe(true);
+    vi.advanceTimersByTime(2000);
+    fire(target, 'keydown', { key: ' ', repeat: true });
+    fire(target, 'keyup', { key: ' ' });
+    fire(target, 'click');
+    expect(mustWait()).toBe(false);
+    vi.advanceTimersByTime(0);
+    expect(draw).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not wait for the keys that type a text', () => {
+    fire(box.querySelector('input[type="text"]'), 'keydown', { key: ' ' });
+    fire(box.querySelector('button'), 'keydown', { key: 'a' });
+    expect(mustWait()).toBe(false);
+  });
+
+  it('waits for a press on a checkbox or its label, but not on a select', () => {
+    fire(box.querySelector('select'), 'pointerdown');
+    expect(mustWait()).toBe(false);
+    for (const selector of ['label', 'input[type="checkbox"]']) {
+      fire(box.querySelector(selector), 'pointerdown');
+      expect(mustWait()).toBe(true);
+      fire(box.querySelector(selector), 'click');
+      expect(mustWait()).toBe(false);
+    }
   });
 
   it('lets the handler of the click render', () => {

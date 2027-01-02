@@ -15,10 +15,22 @@ function pathTo(top: Node, el: Element): Element[] {
 
 function copyAttributes(to: Element, from: Element): void {
   for (const name of to.getAttributeNames()) if (!from.hasAttribute(name)) to.removeAttribute(name);
+  // A new `value` removes a date or a number that is not complete.
+  const isPart = to instanceof HTMLInputElement && to.validity.badInput;
   for (const name of from.getAttributeNames()) {
+    if (isPart && name === 'value') continue;
     const value = from.getAttribute(name)!;
     if (to.getAttribute(name) !== value) to.setAttribute(name, value);
   }
+}
+
+/** Give *to* the options of *from*. With the same options, an open list stays open. */
+function copyChoices(to: HTMLSelectElement, from: HTMLSelectElement): void {
+  const old = [...to.options];
+  const now = [...from.options];
+  const same = old.length === now.length && old.every((o, i) => o.value === now[i].value && o.text === now[i].text);
+  if (same) old.forEach((o, i) => o.defaultSelected !== now[i].defaultSelected && (o.defaultSelected = now[i].defaultSelected));
+  else to.replaceChildren(...now);
 }
 
 /**
@@ -48,6 +60,7 @@ export function replaceKeeping(container: HTMLElement, html: string, keep: strin
     o.after(...kids.slice(at + 1));
     copyAttributes(o, n);
     if (o instanceof HTMLTextAreaElement) o.defaultValue = (n as HTMLTextAreaElement).defaultValue;
+    if (o instanceof HTMLSelectElement) copyChoices(o, n as HTMLSelectElement);
     newParent = n;
   });
   return true;
@@ -62,9 +75,13 @@ export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement
  */
 export function isUnchanged(control: Control): boolean {
   if (control instanceof HTMLInputElement && control.type === 'checkbox') return control.checked === control.defaultChecked;
+  return control.value === markupValue(control);
+}
+
+function markupValue(control: Control): string {
   const fresh = control.cloneNode(true) as Control;
   if (!(control instanceof HTMLSelectElement)) fresh.value = control.defaultValue;
-  return control.value === fresh.value;
+  return fresh.value;
 }
 
 /**
@@ -114,8 +131,9 @@ export const recordOf = (control: Element): string | undefined => control.closes
  * unsaved change keeps it, so a render that a store change or a camera error starts does not
  * remove what the user typed. A field with no change gets the new value, so a later save cannot
  * send the old one. If *keep* is a selector, the element that matches it stays in the page
- * (`replaceKeeping`). If not, the text field that has the focus stays, because a new one loses a
- * date that is not complete, the caret, and the text of an input method.
+ * (`replaceKeeping`). If not, the text field or the select that has the focus stays, because a
+ * new one loses a date that is not complete, the caret, the text of an input method, and the
+ * open list of a select.
  */
 export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: string, keep?: string): void {
   const focused = root.activeElement as HTMLElement | null;
@@ -125,12 +143,15 @@ export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: 
     active instanceof HTMLInputElement && ['text', 'search'].includes(active.type) ? [active.selectionStart, active.selectionEnd] : null;
   const changed = unsaved(container, active);
   const find = (k: string) => container.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`);
-  const field = active instanceof HTMLTextAreaElement || (active instanceof HTMLInputElement && TEXT_TYPES.includes(active.type)) ? active : null;
-  // A date that is not complete has the value ''.
-  const isClean = field !== null && !field.validity.badInput && isUnchanged(field);
+  const isField =
+    active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement || (active instanceof HTMLInputElement && TEXT_TYPES.includes(active.type));
+  const field = isField ? active : null;
+  const typed = field && changed.includes(field) ? field.value : null;
   if (!(keep && replaceKeeping(container, html, keep))) {
     if (field && key && replaceKeeping(container, html, `[data-k="${CSS.escape(key)}"]`)) {
-      if (isClean && field.value !== field.defaultValue) field.value = field.defaultValue;
+      // A date that is not complete has the value ''.
+      const value = typed ?? markupValue(field);
+      if (!field.validity.badInput && field.value !== value) field.value = value;
     } else container.innerHTML = html;
   }
   for (const old of changed) {
@@ -151,37 +172,59 @@ export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: 
   }
 }
 
-/** A press that gives no `pointerup`, such as one that ends in another window, stops after this. */
+/** What a press works on. A select is not here: the focus keeps it, and its list can hide the end of the press. */
+const PRESS = 'button, a, summary, label, input';
+/** What a press of the space bar works on. */
+const SPACE = 'button, summary, input[type="checkbox"], input[type="radio"]';
+/** A press with no end, such as one that ends in another window, stops after this. */
 const MAX_PRESS_MS = 3000;
+/** After a tap with a finger, the `click` comes some milliseconds after `pointerup`. */
+const CLICK_MS = 300;
 
 /**
- * A render must wait while the user presses a button or a link in *root*. It replaces the
- * element, and the browser then sends no `click`. The result says if a render must wait. In
- * that case, this calls *render* after the press.
+ * A render must wait while the user presses a control in *root*. It replaces the element, and
+ * the browser then sends no `click`. The result says if a render must wait. In that case, this
+ * calls *render* after the click, or some time after a press with no click.
  */
 export function watchPress(root: ShadowRoot, render: () => void): () => boolean {
   let pressed = false;
   let waits = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const end = () => {
-    pressed = false;
+  const endIn = (ms: number) => {
     clearTimeout(timer);
-    if (!waits) return;
-    waits = false;
-    render();
+    timer = setTimeout(() => {
+      pressed = false;
+      if (!waits) return;
+      waits = false;
+      render();
+    }, ms);
   };
-  // The `click` comes after `pointerup`.
-  const up = () => setTimeout(end);
-  root.addEventListener('pointerdown', (ev) => {
-    if (!(ev.target as Element).closest('button, a')) return;
+  const start = () => {
     pressed = true;
-    clearTimeout(timer);
-    timer = setTimeout(end, MAX_PRESS_MS);
-    window.addEventListener('pointerup', up, { once: true });
-    window.addEventListener('pointercancel', up, { once: true });
+    endIn(MAX_PRESS_MS);
+  };
+  const release = () => pressed && endIn(CLICK_MS);
+  root.addEventListener('pointerdown', (ev) => {
+    const target = ev.target as Element;
+    if (!target.closest(PRESS) || target.closest('select')) return;
+    start();
+    window.addEventListener('pointerup', release, { once: true });
+    window.addEventListener('pointercancel', release, { once: true });
   });
-  // The handler of the click can render at once.
-  root.addEventListener('click', () => (pressed = false), true);
+  root.addEventListener('keydown', (ev) => {
+    const { key, repeat, target } = ev as KeyboardEvent;
+    if (key === ' ' && !repeat && (target as Element).closest(SPACE)) start();
+  });
+  root.addEventListener('keyup', release);
+  root.addEventListener(
+    'click',
+    () => {
+      // The handler of the click can render at once. A render that waited comes after it.
+      pressed = false;
+      endIn(0);
+    },
+    true,
+  );
   return () => {
     waits ||= pressed;
     return pressed;
