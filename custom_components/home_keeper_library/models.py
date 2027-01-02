@@ -1118,6 +1118,25 @@ def build_wishlist(person_id: str, *, buy: bool, now: str) -> dict[str, Any]:
     }
 
 
+def may_change_to_read_list(
+    person_id: str,
+    *,
+    is_service_call: bool,
+    user_id: str | None,
+    is_admin: bool,
+    caller: str | None,
+) -> bool:
+    """Whether the caller can change the To read list of *person_id*.
+
+    * Assist makes no service call and gives no user. It can change each list.
+    * A service call with no user is from an automation. It can change each list.
+    * A service call of a user must be from the person or an admin.
+    """
+    if not is_service_call or user_id is None:
+        return True
+    return is_admin or caller == person_id
+
+
 # ── Derived reads ────────────────────────────────────────────────────────────
 
 
@@ -1228,6 +1247,7 @@ __all__ = [
     "build_wishlist",
     "empty_state",
     "fill_from_draft",
+    "may_change_to_read_list",
     "normalize_state",
     "return_loan",
     "update_book",

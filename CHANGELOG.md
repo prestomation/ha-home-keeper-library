@@ -21,9 +21,6 @@ is the single source of truth (see `RELEASE.md`).
   gone. The library also follows a list that gets a new entity ID.
 - **Wishlist list choices.** You cannot select the **To read** list of the library or a Home Keeper
   Media list as a wishlist to-do list. This prevents new books from the items on those lists.
-- **Assist list changes.** Assist (voice and chat) could change the **To read** list of a
-  different person. Now Assist cannot change these lists. Change your own list in the
-  **To-do lists** panel.
 - **Yearly book count.** A finished book stays in the count for this year when you select
   **Want to read** for it again. A wrong **Read** that you correct on
   the same day does not count.

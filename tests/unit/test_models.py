@@ -963,3 +963,27 @@ def test_derived_reads() -> None:
     assert m.find_book_by_isbn(state, "9780441478125")["id"] == "b"
     assert m.find_book_by_isbn(state, None, "080442957X")["id"] == "c"
     assert m.find_book_by_isbn(state, "9780000000002", "0000000000") is None
+
+
+@pytest.mark.parametrize(
+    ("is_service_call", "user_id", "is_admin", "caller", "allowed"),
+    [
+        (False, None, False, None, True),  # Assist
+        (True, None, False, None, True),  # An automation
+        (True, "u", True, None, True),
+        (True, "u", False, "alice", True),
+        (True, "u", False, "bob", False),
+        (True, "u", False, None, False),
+    ],
+)
+def test_who_can_change_a_to_read_list(
+    is_service_call, user_id, is_admin, caller, allowed
+) -> None:
+    may = m.may_change_to_read_list(
+        "alice",
+        is_service_call=is_service_call,
+        user_id=user_id,
+        is_admin=is_admin,
+        caller=caller,
+    )
+    assert may is allowed

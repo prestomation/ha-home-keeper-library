@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/sensor.py
   - custom_components/home_keeper_library/todo.py
 related: [store-models, people-privilege, events-api]
-source_hash: 3ac7592df84b
+source_hash: 9802e4aa8537
 ---
 
 # Coordinator and entities
@@ -19,8 +19,8 @@ person wants to read.
 ## Goals
 
 - **G1. Push, never poll.** Each store change reaches the entities at once.
-- **G2. Native usage.** A person uses the To read list in the Home Assistant to-do panel
-  and on a phone, with no custom UI.
+- **G2. Native usage.** A person uses the To read list in the Home Assistant to-do panel,
+  on a phone and by voice, with no custom UI.
 - **G3. Rename-safe.** A per-person entity is anchored to the person id, so a new name
   keeps the entity and its history.
 - **G4. 1 device.** All entities of the config entry are on 1 service device.
@@ -82,10 +82,10 @@ is the book id.
   summary. If no book matches, the list adds a book with `needs_details: true`, and the
   lookup queue reads Open Library for it.
 - Deleting an item removes the `want` row.
-- Each change checks the caller first ([people-privilege](people-privilege.md#entities)). The
-  caller is the user of the service call that runs now. `async_set_context` keeps that context
-  only for the same step of the event loop, and the method takes it before its first `await`.
-  A method that is called with no service call, as Assist does, is refused.
+- Each change checks the caller first ([people-privilege](people-privilege.md#entities)).
+  `async_set_context` and `async_request_call` keep the context of each service call in its own
+  record, and the method takes it 1 time. A method with no record has no service call, as with
+  Assist, and `models.may_change_to_read_list` permits it.
 
 ## Trade-offs
 

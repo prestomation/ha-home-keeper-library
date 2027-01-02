@@ -389,52 +389,111 @@ async def test_entities_are_unavailable_while_sharing_is_off(
     assert hass.states.get(ids[2]).state == "0"
 
 
+LISTS = {ALICE: "alice_to_read", BOB: "bob_to_read"}
+
+
+async def _todo(hass, service: str, user, data: dict, *, person: str = ALICE, **kwargs):
+    """Call a to-do service on the To read list of a person. No *user* is no user."""
+    from homeassistant.core import Context
+
+    return await hass.services.async_call(
+        "todo",
+        service,
+        data,
+        target={"entity_id": f"todo.home_keeper_library_{LISTS[person]}"},
+        blocking=True,
+        context=Context(user_id=user.id if user else None),
+        **kwargs,
+    )
+
+
 async def _assist(hass, intent_type: str, title: str) -> None:
     """Say a sentence of Assist about the To read list of Alice."""
     from homeassistant.helpers import intent
 
     name = hass.states.get("todo.home_keeper_library_alice_to_read").name
     slots = {"item": {"value": title}, "name": {"value": name}}
-    with pytest.raises(intent.IntentError) as caught:
-        await intent.async_handle(hass, "test", intent_type, slots)
-    assert caught.value.__cause__.translation_key == "todo_not_allowed"
+    await intent.async_handle(hass, "test", intent_type, slots)
 
 
-async def test_assist_changes_no_to_read_list(hass, setup_entry, call) -> None:
-    """Assist gives no user, so it must not use the user of an earlier call."""
+@pytest.fixture
+async def intents(hass) -> list[str]:
+    """The to-do intents. An older Home Assistant has fewer."""
     from homeassistant.components.todo import intent as todo_intent
-    from homeassistant.exceptions import HomeAssistantError
     from homeassistant.setup import async_setup_component
 
     assert await async_setup_component(hass, "homeassistant", {})
     assert await async_setup_component(hass, "intent", {})
     await hass.async_block_till_done()
-    store = setup_entry.runtime_data.store
-    target = {"entity_id": "todo.home_keeper_library_alice_to_read"}
-    # A call with no user, such as an automation, is permitted.
-    await hass.services.async_call(
-        "todo", "add_item", {"item": "Dune"}, target=target, blocking=True
-    )
-    before = {k: dict(v) for k, v in store.state["reading"][ALICE].items()}
-    assert [row["status"] for row in before.values()] == ["want"]
-    # An older Home Assistant has fewer intents.
-    intents = sorted(v for k, v in vars(todo_intent).items() if k.startswith("INTENT_"))
-    assert {"HassListAddItem", "HassListCompleteItem"} <= set(intents)
+    found = sorted(v for k, v in vars(todo_intent).items() if k.startswith("INTENT_"))
+    assert found[:2] == ["HassListAddItem", "HassListCompleteItem"]
+    return found
+
+
+@pytest.mark.parametrize("before", ["nothing", "refused", "read", "failed"])
+async def test_assist_changes_a_to_read_list(
+    hass, setup_entry, persons, intents, before
+) -> None:
+    """Assist gives no user. The user of an earlier call must not count."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    bob = persons["user"]
+    rows = setup_entry.runtime_data.store.state["reading"]
+    after = {
+        "HassListAddItem": "want",
+        "HassListCompleteItem": "read",
+        "HassListRemoveItem": None,
+    }
     for intent_type in intents:
-        title = "Emma" if intent_type == "HassListAddItem" else "Dune"
-        # The entity has the context of a change, of a read, and of a failed call.
+        title = f"Dune {intent_type}"
+        if intent_type != "HassListAddItem":
+            await _todo(hass, "add_item", None, {"item": title})
+        if before == "read":
+            await _todo(hass, "get_items", bob, {}, return_response=True)
+        elif before == "refused":
+            with pytest.raises(HomeAssistantError):
+                await _todo(hass, "add_item", bob, {"item": "Emma"})
+        elif before == "failed":
+            with pytest.raises(HomeAssistantError):
+                await _todo(hass, "remove_item", bob, {"item": "No"})
         await _assist(hass, intent_type, title)
-        await hass.services.async_call(
-            "todo", "get_items", {}, target=target, blocking=True, return_response=True
-        )
-        await _assist(hass, intent_type, title)
-        with pytest.raises(HomeAssistantError):
-            await hass.services.async_call(
-                "todo", "remove_item", {"item": "No"}, target=target, blocking=True
-            )
-        await _assist(hass, intent_type, title)
-    assert store.state["reading"][ALICE] == before
-    assert len(store.state["books"]) == 1
+        books = setup_entry.runtime_data.store.state["books"]
+        book_id = next(b["id"] for b in books.values() if b["title"] == title)
+        row = rows[ALICE].get(book_id)
+        assert (row["status"] if row else None) == after[intent_type]
+
+
+@pytest.mark.parametrize("who", ["user", "admin"])
+@pytest.mark.parametrize("assist_is_first", [True, False])
+async def test_assist_during_the_call_of_a_user(
+    hass, setup_entry, persons, intents, monkeypatch, who, assist_is_first
+) -> None:
+    """The call and Assist do not get the rights of each other."""
+    import asyncio
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.home_keeper_library import people
+
+    real = people.actor_for_user
+
+    async def slow(hass, user_id):
+        for _ in range(3):
+            await asyncio.sleep(0)
+        return await real(hass, user_id)
+
+    monkeypatch.setattr(people, "actor_for_user", slow)
+    call = _todo(hass, "add_item", persons[who], {"item": "From the call"})
+    speech = _assist(hass, "HassListAddItem", "From Assist")
+    steps = [speech, call] if assist_is_first else [call, speech]
+    results = await asyncio.gather(*steps, return_exceptions=True)
+    if assist_is_first:
+        results.reverse()
+    assert results[1] is None
+    assert isinstance(results[0], HomeAssistantError) is (who == "user")
+    books = setup_entry.runtime_data.store.state["books"].values()
+    wanted = {"From Assist"} | ({"From the call"} if who == "admin" else set())
+    assert {b["title"] for b in books} == wanted
 
 
 async def test_2_calls_on_a_to_read_list_keep_their_users(

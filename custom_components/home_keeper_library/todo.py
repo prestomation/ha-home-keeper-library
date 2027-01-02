@@ -12,7 +12,7 @@ The items are the books with status ``want`` for the person. The summary is
 Home Assistant lets each user call the ``todo`` services on each list. So a
 change must come from the user of the person, from an admin user or from Home
 Assistant itself (no user). Other users get ``todo_not_allowed``. Assist calls the
-methods with no service call and gives no user, so it cannot change a list. While the
+methods with no service call and gives no user, and it can change each list. While the
 person does not share their reading, the list is unavailable and has no items.
 """
 
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Coroutine
+from contextvars import ContextVar
 from typing import Any
 
 from homeassistant.components.todo import (
@@ -37,7 +38,7 @@ from .backend_i18n import resolve_string
 from .const import DOMAIN
 from .coordinator import LibraryCoordinator
 from .entity import PersonEntity, async_track_people
-from .models import LibraryError, book_summary, fold
+from .models import LibraryError, book_summary, fold, may_change_to_read_list
 from .projections import want_to_read
 from .services import service_error
 
@@ -58,6 +59,39 @@ async def async_setup_entry(
     )
 
 
+class _ServiceCall:
+    """The context of 1 service call, which 1 method can take 1 time.
+
+    ``Entity._context`` stays after the call, and the next call replaces it. So it
+    does not show who calls a method.
+    """
+
+    def __init__(
+        self, context: Context | None = None, reader: asyncio.Task[Any] | None = None
+    ) -> None:
+        self.context = context
+        # This task made the call, and the method of the call runs in another one.
+        self._reader = reader
+        self._is_open = True
+
+    @property
+    def is_new(self) -> bool:
+        """Whether Home Assistant did not set the context yet."""
+        return self._is_open and self.context is None
+
+    def take(self, task: asyncio.Task[Any] | None) -> Context | None:
+        """Close the record. Return its context if *task* runs the method."""
+        was_open, self._is_open = self._is_open, False
+        if not was_open or (task is not None and task is self._reader):
+            return None
+        return self.context
+
+
+# A task inherits this from the task that starts it, so 2 calls at the same time do not
+# mix their users.
+_CALL: ContextVar[_ServiceCall] = ContextVar(f"{DOMAIN}_to_read_call")
+
+
 class ToReadList(PersonEntity, TodoListEntity):
     """The books that a person wants to read."""
 
@@ -71,57 +105,55 @@ class ToReadList(PersonEntity, TodoListEntity):
 
     def __init__(self, coordinator: LibraryCoordinator, person: dict[str, Any]) -> None:
         super().__init__(coordinator, person, "to_read")
-        # The context of the service call that runs now. ``_context`` of the entity
-        # stays after the call, so it does not show who calls a method.
-        self._call: Context | None = None
-        # The task that can read the context but cannot start a method with it.
-        self._not_from: asyncio.Task[Any] | None = None
-        self._starts_request = False
 
     @callback
     def async_set_context(self, context: Context) -> None:
         """Keep the context for the method that the service call starts now.
 
-        Home Assistant starts the method in the same step of the event loop. A read
-        and a refused call start no method, so the context also goes away by itself.
         An older Home Assistant makes a call for 1 entity without
-        ``async_request_call``. It starts the method in a new task, so a method in
+        ``async_request_call``. It starts the method in a new task and in the same
+        step of the event loop. So the record closes after that step, and a method in
         the task of the call itself is a later caller, such as Assist after a read.
         """
         super().async_set_context(context)
-        self._call = context
-        self._not_from = None if self._starts_request else asyncio.current_task()
-        self._starts_request = False
-        self.hass.loop.call_soon(self._end_call)
-
-    @callback
-    def _end_call(self) -> None:
-        self._call = None
+        call = _CALL.get(None)
+        if call is not None and call.is_new:
+            call.context = context
+            return
+        call = _ServiceCall(context, asyncio.current_task())
+        _CALL.set(call)
+        self.hass.loop.call_soon(call.take, None)
 
     async def async_request_call[T](self, coro: Coroutine[Any, Any, T]) -> T:
-        """Run a service call, and forget its context after it."""
+        """Run a service call with its own record, and close the record after it."""
 
         async def run() -> T:
-            # Home Assistant sets the context at the start of *coro*.
-            self._starts_request = True
+            call = _ServiceCall()
+            _CALL.set(call)
             try:
                 return await coro
             finally:
-                self._end_call()
+                call.take(None)
 
         return await super().async_request_call(run())
 
     async def _check_caller(self) -> None:
-        """Refuse a change from a user who is not the person or an admin.
+        """Refuse a service call from a user who is not the person or an admin.
 
-        Call it before any other ``await``, because another call can come then.
+        Call it before any other ``await``, because it uses the record of the call.
         """
-        context = self._call
-        self._end_call()
-        if context is not None and asyncio.current_task() is not self._not_from:
-            actor = await people.actor_for_user(self.hass, context.user_id)
-            if actor.is_admin or actor.person_id == self.person_id:
-                return
+        call = _CALL.get(None)
+        context = call.take(asyncio.current_task()) if call is not None else None
+        user_id = context.user_id if context is not None else None
+        actor = await people.actor_for_user(self.hass, user_id)
+        if may_change_to_read_list(
+            self.person_id,
+            is_service_call=context is not None,
+            user_id=user_id,
+            is_admin=actor.is_admin,
+            caller=actor.person_id,
+        ):
+            return
         found = people.person(self.hass, self.person_id)
         raise HomeAssistantError(
             translation_domain=DOMAIN,

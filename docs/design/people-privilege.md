@@ -90,8 +90,9 @@ per-person entities of [entities](entities.md) check the privacy rules in the en
 - `ToReadList` checks the caller before each item add, update and delete. The entity
   service call of Home Assistant sets the context of the call on the entity, and the list
   reads its `user_id` through `people.actor_for_user`. The user of the person, an admin
-  and a call with no user pass. Another user gets `todo_not_allowed`, and so does a
-  caller with no service call, such as Assist.
+  and a call with no user pass. Another user gets `todo_not_allowed`.
+  Assist makes no service call and gives no user, so it passes too
+  (`models.may_change_to_read_list`).
 
 ## Trade-offs
 
