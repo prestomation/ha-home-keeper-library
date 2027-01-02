@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { readNumber, renderKeepFocus } from './dom';
+import { isUnchanged, readNumber, renderKeepFocus } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -993,6 +993,9 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const data = new FormData(form);
     const str = (name: string) => String(data.get(name) ?? '').trim();
     const on = (name: string) => data.get(name) === 'on';
+    const unchanged = (name: string) => isUnchanged(form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement);
+    /** The value to send: *stored* as it is if the user did not change the field. */
+    const edited = <T>(name: string, stored: T | undefined, value: T): T => (stored !== undefined && unchanged(name) ? stored : value);
     const d = state.dialog;
     const fieldsOfNumbers = [...form.querySelectorAll<HTMLInputElement>('input[data-num]')];
     const numbers = Object.fromEntries(fieldsOfNumbers.map((input) => [input.name, this._number(input)]));
@@ -1038,23 +1041,33 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           break;
         }
         case 'edit-book': {
+          const book = this._idx?.book.get(d.bookId);
           const isbn = str('isbn');
           const series = str('series_name');
+          const list = (name: 'authors' | 'subjects' | 'tags') => edited(name, book?.[name], splitList(str(name), book?.[name]));
           const fields: Fields = {
             book_id: d.bookId,
-            title: str('title'),
-            subtitle: str('subtitle'),
-            authors: splitList(str('authors')),
-            publisher: str('publisher'),
-            published: str('published'),
+            title: edited('title', book?.title, str('title')),
+            subtitle: edited('subtitle', book?.subtitle, str('subtitle')),
+            authors: list('authors'),
+            publisher: edited('publisher', book?.publisher, str('publisher')),
+            published: edited('published', book?.published, str('published')),
             pages: numbers.pages,
-            language: str('language') || null,
-            series: series ? { name: series, number: str('series_number').replace(',', '.') || null } : null,
-            subjects: splitList(str('subjects')),
-            tags: splitList(str('tags')),
-            description: str('description'),
+            language: edited('language', book?.language, str('language') || null),
+            series: series
+              ? {
+                  name: edited('series_name', book?.series?.name, series),
+                  number: edited('series_number', book?.series?.number, str('series_number') || null),
+                }
+              : null,
+            subjects: list('subjects'),
+            tags: list('tags'),
+            description: edited('description', book?.description, str('description')),
           };
-          if (isbn) {
+          if (book && unchanged('isbn')) {
+            fields.isbn13 = book.isbn13;
+            fields.isbn10 = book.isbn10;
+          } else if (isbn) {
             const norm = normalizeIsbn(isbn);
             if (!norm) throw new Error(t('scan.bad_isbn'));
             fields.isbn13 = norm;
@@ -1097,21 +1110,22 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           this._toast(t('match.linked'));
           break;
         case 'copy': {
+          const copy = d.copyId ? this._idx?.copy.get(d.copyId) : undefined;
           const fields: Fields = {
             format: str('format'),
             condition: str('condition') || null,
             acquired: str('acquired') || null,
-            acquired_from: str('acquired_from'),
+            acquired_from: edited('acquired_from', copy?.acquired_from, str('acquired_from')),
             price: numbers.price,
             value: numbers.value,
             signed: on('signed'),
             first_edition: on('first_edition'),
-            note: str('note'),
+            note: edited('note', copy?.note, str('note')),
           };
           const shelf = str('shelf_id') || null;
           if (d.copyId) {
             await api.call('update_copy', { copy_id: d.copyId, ...fields });
-            if ((this._idx?.copy.get(d.copyId)?.shelf_id ?? null) !== shelf) await api.call('move_copy', { copy_id: d.copyId, shelf_id: shelf });
+            if ((copy?.shelf_id ?? null) !== shelf) await api.call('move_copy', { copy_id: d.copyId, shelf_id: shelf });
           } else {
             await api.call('add_copy', { book_id: d.bookId, shelf_id: shelf, ...fields });
           }
@@ -1169,7 +1183,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           await api.call('got_wishlist_book', { book_id: d.bookId, shelf_id: str('shelf_id') || null, format: str('format') });
           break;
         case 'room': {
-          const fields = { name: str('name'), area_id: str('area_id') || null };
+          const room = d.roomId ? this._idx?.room.get(d.roomId) : undefined;
+          const fields = { name: edited('name', room?.name, str('name')), area_id: str('area_id') || null };
           if (!fields.name) throw new Error(t('dialog.need_name'));
           if (d.roomId) await api.call('update_room', { room_id: d.roomId, ...fields });
           else {
@@ -1180,7 +1195,11 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           break;
         }
         case 'bookcase': {
-          const fields = { name: str('name'), note: str('note') };
+          const bookcase = d.bookcaseId ? this._idx?.bookcase.get(d.bookcaseId) : undefined;
+          const fields = {
+            name: edited('name', bookcase?.name, str('name')),
+            note: edited('note', bookcase?.note, str('note')),
+          };
           if (!fields.name) throw new Error(t('dialog.need_name'));
           if (d.bookcaseId) await api.call('update_bookcase', { bookcase_id: d.bookcaseId, ...fields });
           else {
@@ -1194,7 +1213,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           break;
         }
         case 'shelf': {
-          const name = str('name');
+          const name = edited('name', d.shelfId ? this._idx?.shelf.get(d.shelfId)?.name : undefined, str('name'));
           if (!name) throw new Error(t('dialog.need_name'));
           if (d.shelfId) await api.call('update_shelf', { shelf_id: d.shelfId, name });
           else {

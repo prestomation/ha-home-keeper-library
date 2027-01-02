@@ -353,6 +353,17 @@ def test_a_late_item_that_does_not_come_is_added_again() -> None:
     assert found.find_orphans == [w.FindOrphanOp(LIST, "Old title", "u")]
 
 
+def test_a_deleted_item_with_an_old_late_mark_turns_buy_off() -> None:
+    """Version 0.5.0b3 links an item and does not remove the mark of a newer one."""
+    state = _state(todo_entity=LIST, todo_uid="u1", todo_late=True)
+    plan = _plan(state, {LIST: []})
+    plan = _plan(state, {LIST: []}, now=w.ABSENT_SECONDS, absent=plan.absent)
+    assert plan.unbinds == [w.UnbindOp("dune", buy_off=True)]
+    w.apply_plan(state, plan)
+    entry = state["books"]["dune"]["wishlist"]
+    assert entry["buy"] is False and "todo_late" not in entry
+
+
 def test_a_new_title_does_not_lose_the_added_item() -> None:
     added = _state(todo_entity=LIST, todo_summary="Old title")
     plan = _plan(added, {LIST: [_item("u0"), _item("u1", "Old title")]})

@@ -549,10 +549,11 @@ describe('filterBooks, statusCounts and sortBooks', () => {
       book('x3', { title: 'C', authors: ['A B'], series: { name: 'S', number: 3 } }),
       book('x1', { title: 'Z', authors: ['A B'], series: { name: 'S', number: '1' } }),
       book('x2', { title: 'A', authors: ['A B'], series: { name: 'S', number: 2 } }),
+      book('x15', { title: 'X', authors: ['A B'], series: { name: 'S', number: '1,5' } }),
       book('x0', { title: 'Y', authors: ['A B'], series: { name: 'S', number: 'x' } }),
       book('y', { title: 'B', authors: ['A B'], series: { name: 'R', number: 9 } }),
     ];
-    expect(u.sortBooks(s, 'author', null).map((x) => x.id)).toEqual(['y', 'x0', 'x1', 'x2', 'x3']);
+    expect(u.sortBooks(s, 'author', null).map((x) => x.id)).toEqual(['y', 'x0', 'x1', 'x15', 'x2', 'x3']);
   });
 
   it('lists the subjects with no duplicates', () => {
@@ -741,6 +742,9 @@ describe('dates and numbers', () => {
     expect(u.splitList(' a, b ;c\n\n,d ')).toEqual(['a', 'b', 'c', 'd']);
     expect(u.splitList('')).toEqual([]);
     expect(u.splitList(null)).toEqual([]);
+    expect(u.splitList(';')).toEqual([]);
+    const stored = ['King', 'King, S', 'King, S, Jr', 'Al'];
+    expect(u.splitList('King, S, Jr ; King, S,King, Sam, Al', stored)).toEqual(['King, S, Jr', 'King, S', 'King', 'Sam', 'Al']);
   });
   it('computes progress', () => {
     expect(u.progress(112, 304)).toBe(37);

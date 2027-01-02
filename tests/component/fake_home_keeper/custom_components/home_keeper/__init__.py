@@ -37,6 +37,7 @@ def _event_data(task: dict[str, Any], origin: str | None = None) -> dict[str, An
         "name": task["name"],
         "source": task.get("source") or {},
         "managed_by": task.get("managed_by"),
+        "next_due": task.get("next_due"),
         "origin": origin,
     }
 
@@ -86,6 +87,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             hass.bus.async_fire("home_keeper_task_deleted", _event_data(task))
 
     async def list_tasks(call: ServiceCall) -> dict[str, Any]:
+        _record("list_tasks", call)
         return {"tasks": [dict(t) for t in _tasks(hass).values()]}
 
     async def register_companion(call: ServiceCall) -> None:

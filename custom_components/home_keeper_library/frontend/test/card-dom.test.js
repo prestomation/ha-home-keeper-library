@@ -62,6 +62,11 @@ describe('card', () => {
     const fake = await mount();
     $(`[data-k="sp-${id}"]`).click();
     const input = $(`[data-k="page-${id}"]`);
+    input.value = '9'.repeat(300);
+    input.form.requestSubmit();
+    await flush();
+    expect(fake.calls('set_reading')).toHaveLength(0);
+    expect($(`[data-k="page-${id}"]`)).toBe(input);
     input.value = '250';
     input.form.requestSubmit();
     await flush();

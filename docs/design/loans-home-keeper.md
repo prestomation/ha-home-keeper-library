@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: a66be85dc6bb
+source_hash: 2a4fc2be9869
 ---
 
 # Loans and Home Keeper tasks
@@ -92,22 +92,25 @@ Keeper takes loan tasks.
 
 `passes.Passes` decides what comes after a pass, for this sync and for the wishlist sync:
 
-- a pass that changed something starts the next one, 3 times at most for the loans;
+- a pass that changed something starts the next one, at most 3 times for the loans
+  (`loan_tasks.MAX_CHANGED`);
 - a change during a pass starts one more pass, up to 10 passes in 1 run;
 - after an error of Home Keeper, or after 10 passes with a change that still waits,
   `pass_runner.PassRunner` starts a new run after 60 seconds.
 
 - `home_keeper_task_completed` of the linked task of an open loan returns the loan with the
   library origin (`loan_tasks.loan_to_return`).
-- `home_keeper_task_deleted` of the linked task clears the task id and turns `add_task` off, if
-  the loan wants a task (`loan_tasks.loan_without_task`). The event of a delete by the library
-  itself does not count.
-- The user can delete a task before the library stores its id. `loan_tasks.link_op` then turns
-  `add_task` off in place of the link.
-- Home Keeper saves its file before it fires `home_keeper_task_deleted`, so a pass can add
-  another task first. `LoanTaskPlan.replaced` has the loan of each linked task that was not in the
-  list. The late event of such a task also turns `add_task` off, and the next pass deletes the new
-  task. This map is in memory only.
+- `home_keeper_task_deleted` is the choice of a user if the loan wants a task, and the library did
+  not delete the task itself (`loan_tasks.Deletions.note`). The library then clears the task id and
+  turns `add_task` off. The task can be:
+  - the linked task of the loan;
+  - a new open task of this config entry that the loan has no link to yet;
+  - a linked task that the library replaced. Home Keeper saves its file before it fires the event,
+    so a pass can add another task first. `LoanTaskPlan.replaced` has the loan of each linked task
+    that was not in the list. The next pass deletes the new task.
+- The listener of this event and `loan_tasks.Deletions` stay until Home Assistant stops, so a reload
+  of the library loses no event. The next loan sync saves the choice when it starts. It also waits
+  for the call that the old loan sync made, because both use 1 lock.
 
 `tests/unit/test_loan_tasks_model.py` mixes the steps of a user, of another tool and of a
 restore, and checks the goals after each step.

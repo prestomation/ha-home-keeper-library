@@ -33,6 +33,11 @@ from .models import is_open
 
 SOURCE_KEY = DOMAIN
 
+#: The most passes that start only because the pass before changed a loan. 3 are needed:
+#: add a task, delete it because the user changed the loan at that moment, and clear the
+#: link. A Home Keeper that lists no new task gets one in each pass, so no more than 3.
+MAX_CHANGED = 3
+
 
 @dataclass(frozen=True)
 class AddTaskOp:
@@ -113,7 +118,7 @@ class LoanTaskPlan:
     forgets: list[ForgetTaskOp] = field(default_factory=list)
     returns: list[ReturnLoanOp] = field(default_factory=list)
     #: The loan of each linked task that is not in the list. Home Keeper can tell later
-    #: that the user deleted it. It is no step. The caller gives it to the next plan.
+    #: that the user deleted it. It is no step. See :class:`Deletions`.
     replaced: dict[str, str] = field(default_factory=dict, compare=False)
 
     @property
@@ -225,40 +230,67 @@ def loan_to_return(
     return loan_id if loan_id is not None and is_open(loans[loan_id]) else None
 
 
-def loan_without_task(
-    loans: dict[str, dict[str, Any]],
-    event: dict[str, Any],
-    deleting: set[str],
-    replaced: dict[str, str],
-) -> str | None:
-    """The loan of a ``task_deleted`` event whose task the user does not want.
+class Deletions:
+    """What the library knows about deleted tasks, for as long as Home Assistant runs.
 
-    *deleting* has the ids of the tasks that the library itself deletes now. The loan
-    of such a task can want one again before the event comes.
-
-    *replaced* is from the last plan. Home Keeper saves its file before it fires the
-    event, so a pass can add another task before that.
+    Home Keeper saves its file before it fires ``task_deleted``, so a pass or a reload
+    of the library can come before the event. The caller keeps this object in a reload.
     """
-    task_id = event.get("task_id")
-    if not isinstance(task_id, str) or task_id in deleting:
-        return None
-    loan_id = _linked_loan(loans, event) or replaced.get(task_id)
-    loan = loans.get(loan_id) if loan_id else None
-    return loan_id if loan is not None and wants_task(loan) else None
 
+    def __init__(self) -> None:
+        #: The loans whose task the user deleted, until the document has that choice.
+        self.refused: set[str] = set()
+        #: The tasks that the library itself deletes now.
+        self.own: set[str] = set()
+        #: The loan of each linked task that was not in the list.
+        self.replaced: dict[str, str] = {}
+        self._done: set[str] = set()
 
-def link_op(
-    loans: dict[str, dict[str, Any]], loan_id: str, task_id: str, deleted: set[str]
-) -> BindTaskOp | ForgetTaskOp:
-    """The step that links a loan to a task that was added or found in this pass.
+    def listed(
+        self, loans: dict[str, dict[str, Any]], tasks: list[dict[str, Any]]
+    ) -> None:
+        """Note the tasks of a new list, before its plan."""
+        ids = {task.get("id") for task in tasks}
+        self.replaced = {
+            task_id: loan_id
+            for task_id, loan_id in self.replaced.items()
+            if task_id not in ids and loan_id in loans
+        }
+        self._done = {t["id"] for t in tasks if t.get("id") and task_is_completed(t)}
 
-    *deleted* has the ids of the tasks that the user deleted during the pass. The loan
-    had no link then, so the event did not find it, but the choice of the user counts.
-    """
-    if task_id not in deleted:
-        return BindTaskOp(loan_id, task_id)
-    loan = loans.get(loan_id)
-    return ForgetTaskOp(loan_id, disable=loan is not None and wants_task(loan))
+    def note(
+        self, loans: dict[str, dict[str, Any]], event: dict[str, Any], entry_id: str
+    ) -> bool:
+        """Note a ``task_deleted`` event. Return whether it is a choice of the user.
+
+        The loan must want a task, and the deleted one must be its linked task, one that
+        the library replaced, or a new one that has no link yet. An old task that was
+        done is none of these.
+        """
+        task_id = event.get("task_id")
+        if not isinstance(task_id, str) or task_id in self.own:
+            return False
+        is_new = self._is_new(loans, event, entry_id)
+        loan_id = self.replaced.pop(task_id, None) or _linked_loan(loans, event)
+        if loan_id is None and is_new:
+            loan_id = loan_id_of(event)
+        loan = loans.get(loan_id) if loan_id else None
+        if loan_id is None or loan is None or not wants_task(loan):
+            return False
+        self.refused.add(loan_id)
+        return True
+
+    def _is_new(
+        self, loans: dict[str, dict[str, Any]], event: dict[str, Any], entry_id: str
+    ) -> bool:
+        loan = loans.get(loan_id_of(event) or "") or {}
+        link = loan.get("hk_task_id")
+        return (
+            bool(event.get("next_due"))
+            and event["task_id"] not in self._done
+            and _is_from(event, entry_id)
+            and (not link or link in self.replaced)
+        )
 
 
 def _linked_loan(loans: dict[str, dict[str, Any]], event: dict[str, Any]) -> str | None:
@@ -285,19 +317,16 @@ def plan_reconcile(
     tasks: list[dict[str, Any]],
     entry_id: str,
     links: dict[str, str],
-    replaced: dict[str, str],
 ) -> LoanTaskPlan:
     """The steps that make the Home Keeper tasks match the loans.
 
     *tasks* is each task in Home Keeper. *entry_id* is the config entry of the
     library. *links* is :func:`task_links` of each loan that the caller saw, also of
-    the deleted ones. *replaced* is from the plan before.
+    the deleted ones.
     """
     # A task with no id cannot be bound, changed or deleted.
     by_id = {t["id"]: t for t in tasks if isinstance(t.get("id"), str) and t["id"]}
-    plan = LoanTaskPlan(
-        replaced={key: loan_id for key, loan_id in replaced.items() if key not in by_id}
-    )
+    plan = LoanTaskPlan()
     ours: dict[str, list[dict[str, Any]]] = {}
     for item in by_id.values():
         loan_id = loan_id_of(item)
@@ -312,7 +341,7 @@ def plan_reconcile(
             # There is no link, or the linked task is gone, for example while Home
             # Keeper was not loaded or after the user restored an older file. A
             # deletion while the library runs turns add_task off
-            # (loan_sync._on_deleted), but its event can come later.
+            # (Deletions.note), but its event can come later.
             if task_id:
                 plan.replaced[task_id] = loan_id
             task = next(
@@ -352,20 +381,20 @@ def plan_reconcile(
 
 
 __all__ = [
+    "MAX_CHANGED",
     "AddTaskOp",
     "BindTaskOp",
     "CompleteTaskOp",
     "DeleteTaskOp",
+    "Deletions",
     "ForgetTaskOp",
     "LoanTaskOp",
     "LoanTaskPlan",
     "ReturnLoanOp",
     "UpdateDueOp",
     "add_task_payload",
-    "link_op",
     "loan_id_of",
     "loan_to_return",
-    "loan_without_task",
     "plan_reconcile",
     "task_is_completed",
     "task_links",

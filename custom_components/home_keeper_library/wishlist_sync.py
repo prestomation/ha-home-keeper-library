@@ -131,6 +131,8 @@ class WishlistSync(PassRunner):
         # gives an empty list.
         if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return None
+        if self._stopped:
+            return None
         try:
             response = await self._hass.services.async_call(
                 TODO_DOMAIN,
@@ -157,7 +159,10 @@ class WishlistSync(PassRunner):
             return False
         if isinstance(op, RemoveOp):
             service, item = "remove_item", op.uid
-        elif not await self._coordinator.store.begin_wishlist_add(plan, op):
+        elif (
+            not await self._coordinator.store.begin_wishlist_add(plan, op)
+            or self._stopped
+        ):
             return False
         else:
             service, item = "add_item", op.summary
@@ -193,7 +198,7 @@ class WishlistSync(PassRunner):
         usable = todo_lists(self._hass)
         plan.keep([op for op in plan.calls(usable) if await self._call(plan, op)])
         if self._stopped:
-            # A service can wait for this pass during a reload. The store is an old one.
+            # The config entry unloaded during the pass. Its store is an old one.
             return PassResult()
         await self._coordinator.store.apply_wishlist_plan(plan)
         return PassResult(changed=not plan.empty)

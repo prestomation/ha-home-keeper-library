@@ -582,3 +582,81 @@ async def test_an_old_done_task_is_no_refusal(hass, setup_entry, call, linked) -
     await setup_entry.runtime_data.loan_sync.async_reconcile()
     stored = _loan(setup_entry, loan)
     assert (stored["hk_task_id"], stored["add_task"]) == (task_id, True)
+
+
+@pytest.mark.parametrize("during", [True, False])
+async def test_a_late_event_of_a_deleted_task_counts_after_a_reload(
+    hass, setup_entry, call, during
+) -> None:
+    """The library reloads between the pass that adds a task and the event."""
+    loan = await _lend(call)
+    await _settle(hass)
+    old = _fake(hass)["tasks"].pop(_loan(setup_entry, loan)["hk_task_id"])
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    assert len(_fake(hass)["tasks"]) == 1
+    data = {"task_id": old["id"], "source": old["source"], "origin": None}
+    if during:
+        lock = setup_entry.runtime_data.loan_sync._lock
+        assert await hass.config_entries.async_unload(setup_entry.entry_id)
+        hass.bus.async_fire("home_keeper_task_deleted", data)
+        await hass.async_block_till_done()
+        async with lock:
+            assert await hass.config_entries.async_setup(setup_entry.entry_id)
+            await hass.async_block_till_done()
+            assert _loan(setup_entry, loan)["add_task"] is False, "before a pass"
+    else:
+        assert await hass.config_entries.async_reload(setup_entry.entry_id)
+        hass.bus.async_fire("home_keeper_task_deleted", data)
+    await _settle(hass)
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert _fake(hass)["tasks"] == {}
+
+
+@pytest.mark.parametrize("held", ["list_tasks", "add_task"])
+async def test_a_reload_during_a_pass(
+    hass, setup_entry, call, monkeypatch, held
+) -> None:
+    """The old sync stops after its call, and the new one waits for that."""
+    old = setup_entry.runtime_data
+    sync, store = old.loan_sync, old.store
+    copies = [await _copy(call), await _copy(call)]
+    await _settle(hass)
+    real = sync._hk
+    added: list[str] = []
+    waits, ends = asyncio.Event(), asyncio.Event()
+
+    async def slow(service, payload, *, response=False):
+        if service == "add_task":
+            added.append(payload["name"])
+        reply = await real(service, payload, response=response)
+        if service == held:
+            waits.set()
+            await ends.wait()
+        return reply
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    # A reload cancels a run that a change started, but not one of a service.
+    await sync._lock.acquire()
+    for copy in copies:
+        data = {"direction": "out", "party": "Zed", "due": _due(30)}
+        data |= {"copy_id": copy["id"], "book_id": copy["book_id"]}
+        await store.add_loan(data)
+    sync._pending.cancel()
+    sync._lock.release()
+    service = hass.async_create_task(sync.async_reconcile())
+    await waits.wait()
+    revision, lists = store.revision, len(_calls(hass, "list_tasks"))
+    assert await hass.config_entries.async_reload(setup_entry.entry_id)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert len(_calls(hass, "list_tasks")) == lists, "the new sync waits"
+    ends.set()
+    await service
+    assert store.revision == revision
+    assert len(added) == (1 if held == "add_task" else 0)
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    assert len(_calls(hass, "add_task")) == 2
+    loans = setup_entry.runtime_data.store.state["loans"]
+    assert {loan["hk_task_id"] for loan in loans.values()} == set(_fake(hass)["tasks"])

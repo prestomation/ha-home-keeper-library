@@ -77,6 +77,12 @@ describe('parseNumber', () => {
     );
   });
 
+  it('reads no number that is too large for an exact whole number', () => {
+    const max = Number.MAX_SAFE_INTEGER;
+    expect(parseNumber(`${max}`)).toBe(max);
+    for (const bad of ['9'.repeat(400), `${'9'.repeat(400)},5`, `1${',000'.repeat(130)}`, `${max + 1}`]) expect(parseNumber(bad)).toBeUndefined();
+  });
+
   it('keeps the stored number of a field that did not change', () => {
     fc.assert(
       fc.property(fc.double({ min: 0, max: 1e12, noNaN: true }), (n) => {
@@ -94,5 +100,7 @@ describe('parseWhole', () => {
     fc.assert(fc.property(whole, (n) => void expect(parseWhole(` ${n} `)).toBe(n)));
     for (const empty of ['', ' ', null, undefined]) expect(parseWhole(empty)).toBeNull();
     for (const bad of ['1.5', '-1', '1e3', 'x', '1 000', '2x']) expect(parseWhole(bad)).toBeUndefined();
+    expect(parseWhole(`${Number.MAX_SAFE_INTEGER}`)).toBe(Number.MAX_SAFE_INTEGER);
+    for (const bad of ['9'.repeat(400), `${Number.MAX_SAFE_INTEGER + 1}`]) expect(parseWhole(bad)).toBeUndefined();
   });
 });

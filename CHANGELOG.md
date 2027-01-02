@@ -10,8 +10,10 @@ is the single source of truth (see `RELEASE.md`).
 ### Fixed
 
 - **Price and number fields.** You can type a price as 1,234.50 or 1.234,50. If a price, a page
-  count, the times read or a yearly goal is not a number, you see a message and the old number
-  stays. A series number can now have letters.
+  count, the times read or a yearly goal is not a number, you see a message and the old number stays.
+- **Series numbers.** A series number can have letters or a comma.
+- **Unchanged form fields.** When you save a book or a copy, the fields that you did not change stay
+  the same. An author or a subject with a comma, such as "King, Stephen", stays 1 name.
 - **Deleted loan tasks.** If you delete the task of a loan, the library no longer adds it again.
 - **Double to-do items.** A book no longer gets a second to-do item when a list answers late or the
   library reloads.

@@ -49,6 +49,16 @@ export function replaceKeeping(container: HTMLElement, html: string, keep: strin
 }
 
 /**
+ * Whether *control* still shows its stored value. A browser can show another text than the
+ * stored one, such as a text with 2 lines in a field of 1 line, so a new control shows it too.
+ */
+export function isUnchanged(control: HTMLInputElement | HTMLTextAreaElement): boolean {
+  const fresh = control.cloneNode() as typeof control;
+  fresh.value = control.defaultValue;
+  return control.value === fresh.value;
+}
+
+/**
  * The number in the field *input*, or null if it is empty. If the text is not a number,
  * this shows *message* below the field and returns undefined. The text stays.
  */

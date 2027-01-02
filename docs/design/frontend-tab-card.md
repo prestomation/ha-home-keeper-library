@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: 5a66b14b7d6a
+source_hash: e210ff4de3bc
 ---
 
 # Tab and card
@@ -106,9 +106,9 @@ to [send](open-library-contribute.md). Each view is a free function over `ViewCt
 that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the focus, the caret,
 the typed text and the camera video. A delegated listener for each event type reads the `data-act`,
 `data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
-layer, so a data push does not clear a form. An error keeps the typed input. `dom.readNumber` reads
-each `data-num` field and shows a message there for text that is no number. A delete asks first
-([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) has no close button.
+layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message at text
+that is no number. An unchanged field sends its stored value (`dom.isUnchanged`). A delete asks
+first ([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) cannot close.
 
 ### The card
 

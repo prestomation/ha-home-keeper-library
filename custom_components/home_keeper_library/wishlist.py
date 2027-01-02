@@ -295,7 +295,8 @@ def plan_sync(
         elif not linked:
             plan.adds.append(AddOp(book_id, entity_id, summary))
         elif is_gone(entity_id, uid or book_id):
-            buy_off = not entry.get("todo_late")
+            # An item that a read found is not late. Version 0.5.0b3 can leave the mark.
+            buy_off = bool(uid) or not entry.get("todo_late")
             plan.unbinds.append(UnbindOp(book_id, buy_off=buy_off))
 
     unseen = Counter(

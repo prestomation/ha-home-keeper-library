@@ -19,6 +19,7 @@ import {
   locationLabel,
   matchesSearch,
   normalizeState,
+  parseWhole,
   personNames,
   pickRandom,
   progress,
@@ -359,10 +360,14 @@ export class HomeKeeperLibraryCard extends HTMLElement {
   private async _savePage(form: HTMLFormElement): Promise<void> {
     const bookId = form.dataset.book;
     if (!bookId) return;
-    const raw = (form.elements.namedItem('page') as HTMLInputElement).value;
-    const page = raw === '' ? null : Math.max(0, Math.round(Number(raw)));
+    const input = form.elements.namedItem('page') as HTMLInputElement;
+    const page = parseWhole(input.value);
+    if (page === undefined || input.validity.badInput) {
+      input.focus();
+      return;
+    }
     this._pageFor = null;
-    await this._setReading(bookId, { page: Number.isFinite(page) ? page : null });
+    await this._setReading(bookId, { page });
   }
 }
 

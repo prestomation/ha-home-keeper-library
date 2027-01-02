@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/pass_runner.py
   - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: bdd79955937e
+source_hash: 5dbc487cfc6a
 ---
 
 # Wishlist and to-do sync
@@ -86,9 +86,9 @@ minutes. A pass reads each list with the `todo` service `get_items`, and applies
 that worked (`SyncPlan.keep`), with `LibraryStore.apply_wishlist_plan`. A step for a book whose
 wishlist entry changed after the plan has no effect (`SyncPlan.entries`). A pass that changed the
 store runs again, so a new item is bound in the same run. A change during a pass also starts one
-more pass. A pass writes nothing after the config entry unloads. 1 run has at most 10 passes
-(`passes.Passes`, see [loans](loans-home-keeper.md#sync)). A lock runs 1 run at a time. A list with
-the state `unknown` or `unavailable` is a list that does not answer.
+more pass. After the config entry unloads, a pass makes no new call and writes no plan. 1 run has
+at most 10 passes (`passes.Passes`, see [loans](loans-home-keeper.md#sync)). A lock runs 1 run at a
+time. A list with the state `unknown` or `unavailable` is a list that does not answer.
 
 The summary comes from `backend_strings` `item.summary` in the Home Assistant language.
 `wishlist_sync.todo_lists` has the lists that a person can use. `list_todo_entities`,

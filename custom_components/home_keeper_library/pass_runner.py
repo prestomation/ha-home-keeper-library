@@ -73,7 +73,9 @@ class PassRunner(ABC):
             self._cancel_retry()
             self._passes.start_run()
             step = Next.PASS
-            while step is Next.PASS:
+            # The config entry can unload during a pass, or while a service waits for
+            # the lock.
+            while step is Next.PASS and not self._stopped:
                 self._passes.begin()
                 step = self._passes.end(await self._pass())
             if step is Next.RETRY and not self._stopped:
