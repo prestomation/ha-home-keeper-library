@@ -83,11 +83,11 @@ lent copy, "Return {title} to {party}" for a borrowed book.
 ### Sync
 
 `LoanSync` runs a pass at start, when Home Keeper becomes available, and after each store
-change that changes a loan. A lock runs 1 pass at a time. A pass that changed the loans
-runs once more, and so does a pass during which a loan changed
-(`pass_runner.PassRunner`, which the wishlist sync also uses). Each call is guarded with `has_service` and is best effort: a failed call
-is tried again on the next pass. The sync runs only while `HomeKeeperLink` says that Home
-Keeper takes loan tasks.
+change that changes a loan. A lock runs 1 pass at a time. A pass that changed the loans runs
+once more, and so does a pass during which a loan changed (`pass_runner.PassRunner`, which
+the wishlist sync also uses). Each call is guarded with `has_service` and is best effort: a
+failed call is tried again on the next pass. The sync runs only while `HomeKeeperLink` says
+that Home Keeper takes loan tasks.
 
 - `home_keeper_task_completed` of the linked task of an open loan returns the loan with the
   library origin (`loan_tasks.loan_to_return`).
