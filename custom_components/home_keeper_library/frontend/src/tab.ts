@@ -922,6 +922,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       this._render();
       return;
     }
+    // The secret key does not stay in the page.
+    (form.elements.namedItem('secret_key') as HTMLInputElement).value = '';
     this._ui.olBusy = true;
     this._ui.olError = '';
     this._ui.olAccess = access;
@@ -952,7 +954,9 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       this._toast(t('settings.currency_bad'));
       return;
     }
-    if (isUnchanged(input) || currency === this._lib?.currency) return;
+    const unchanged = isUnchanged(input);
+    input.value = currency;
+    if (unchanged || currency === this._lib?.currency) return;
     await this._run('set_settings', { currency }, t('settings.saved'));
   }
 

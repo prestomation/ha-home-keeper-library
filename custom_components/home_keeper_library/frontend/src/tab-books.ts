@@ -331,7 +331,7 @@ function notesSection(ctx: ViewCtx, book: Book): string {
     .map((k) => `<button class="hkl-subtab${tab === k ? ' on' : ''}" data-act="notes-tab" data-value="${k}" data-k="nt-${k}" aria-pressed="${tab === k}">${escapeHTML(t(`book.notes_${k}`))}</button>`)
     .join('');
   const body = ctx.ui.editNotes
-    ? `<form data-form="notes" class="hkl-notes-form"><textarea name="text" rows="6" data-k="notes-text" aria-label="${escapeHTML(t(`book.notes_${tab}`))}">${escapeHTML(text)}</textarea><div class="hkl-dlg-actions">${button(escapeHTML(t('action.cancel')), 'notes-cancel', 'text', 'type="button" data-k="notes-cancel"')}<button class="hkl-btn primary" type="submit" data-k="notes-save">${escapeHTML(t('action.save'))}</button></div></form>`
+    ? `<form data-form="notes" data-of="${escapeHTML(tab === 'shared' ? book.id : `${book.id} ${pid}`)}" class="hkl-notes-form"><textarea name="text" rows="6" data-k="notes-text" aria-label="${escapeHTML(t(`book.notes_${tab}`))}">${escapeHTML(text)}</textarea><div class="hkl-dlg-actions">${button(escapeHTML(t('action.cancel')), 'notes-cancel', 'text', 'type="button" data-k="notes-cancel"')}<button class="hkl-btn primary" type="submit" data-k="notes-save">${escapeHTML(t('action.save'))}</button></div></form>`
     : `${markdownBlock(text) || `<p class="hkl-muted">${escapeHTML(t('book.no_notes'))}</p>`}${button(escapeHTML(t('action.edit_notes')), 'notes-edit', 'text', 'data-k="notes-edit"')}`;
   return `<section class="hkl-card"><div class="hkl-subtabs">${tabs}</div>${body}${tab === 'private' ? `<span class="hkl-muted small">${escapeHTML(t('book.private_hint'))}</span>` : ''}</section>`;
 }

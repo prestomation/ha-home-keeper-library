@@ -3,7 +3,7 @@
 import * as fc from 'fast-check';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../src/tab-index.ts';
-import { bookId, fakeHass, fixture, flush } from './fake-hass.js';
+import { bookId, fakeHass, fixture, flush, SAM } from './fake-hass.js';
 
 let el;
 
@@ -165,6 +165,67 @@ describe('a form that the user did not change', () => {
     bookOf(state).shared_notes = 'Newest';
     await el._refresh();
     expect($('notes-text').value).toBe('Typed');
+  });
+
+  it('keeps the typed notes when new data comes and the focus is in another place', async () => {
+    const state = fixture();
+    const fake = await mount(state, `/books/${BOOK.bookId}`);
+    const $ = (key) => el.shadowRoot.querySelector(`[data-k="${key}"]`);
+    $('notes-edit').click();
+    $('notes-text').value = 'Typed';
+    $('notes-cancel').focus();
+    bookOf(state).shared_notes = 'Newer';
+    fake.push();
+    await flush();
+    expect($('notes-text').value).toBe('Typed');
+    expect(el.shadowRoot.activeElement).toBe($('notes-cancel'));
+    $('notes-save').click();
+    await flush();
+    expect(writes(fake)).toEqual([['update_book', { book_id: BOOK.bookId, shared_notes: 'Typed' }]]);
+  });
+
+  it('does not put the private notes for 1 person into the form of another person', async () => {
+    await mount(fixture(), `/books/${BOOK.bookId}`);
+    const $ = (key) => el.shadowRoot.querySelector(`[data-k="${key}"]`);
+    $('nt-private').click();
+    $('notes-edit').click();
+    $('notes-text').value = 'For Alex';
+    el._render();
+    expect($('notes-text').value).toBe('For Alex');
+    el._ui.readingPerson = SAM;
+    el._render();
+    expect($('notes-text').value).not.toBe('For Alex');
+  });
+
+  it('keeps each typed field of an open dialog when new data comes', async () => {
+    const state = fixture();
+    const fake = await mount(state);
+    el._openDialog({ kind: 'copy', ...COPY });
+    const field = (name) => el.shadowRoot.querySelector(`#dlg [name="${name}"]`);
+    const signed = !state.copies[0].signed;
+    Object.assign(field('note'), { value: 'Typed' });
+    field('condition').value = 'poor';
+    field('signed').checked = signed;
+    field('price').focus();
+    Object.assign(state.copies[0], { note: 'Newer', condition: 'good', value: 9 });
+    fake.push();
+    await flush();
+    expect([field('note').value, field('condition').value, field('signed').checked]).toEqual(['Typed', 'poor', signed]);
+  });
+
+  it('keeps the typed fields of the settings when new data comes', async () => {
+    const state = fixture();
+    const fake = await mount(state, '/settings');
+    const $ = (key) => el.shadowRoot.querySelector(`[data-k="${key}"]`);
+    const typed = { currency: 'usd', 'ol-access': 'ACC', 'ol-secret': 'SEC' };
+    for (const [key, value] of Object.entries(typed)) $(key).value = value;
+    fake.push();
+    await flush();
+    expect(Object.keys(typed).map((key) => $(key).value)).toEqual(Object.values(typed));
+    $('currency-save').click();
+    await flush();
+    expect(writes(fake)).toEqual([['set_settings', { currency: 'USD' }]]);
+    expect($('currency').value).toBe('USD');
   });
 
   it('sends nothing for the currency, also if it changes', async () => {
