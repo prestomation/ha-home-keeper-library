@@ -125,9 +125,8 @@ library:
 - The To read list of a person takes a change only from the user of that person or
   from an admin user. A call with no user, such as an automation, is trusted. A change
   from another user fails with the error `todo_not_allowed`.
-- Assist (voice or chat) can change the To read list of each person, whoever speaks. The reason
-  is that Home Assistant gives the list no user there, and a voice device has none. The library
-  accepts this, so that the lists work by voice.
+- By Assist (voice or chat), each person can change the To read list of any person. The library
+  accepts this because Home Assistant gives the list no user for Assist.
 - If a person has `share_reading: false`, the 3 entities of that person are unavailable:
   the To read list and the sensors that show the books read this year and the books that
   the person reads now. The list gives
