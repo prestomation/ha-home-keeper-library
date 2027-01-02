@@ -98,8 +98,11 @@ function unsaved(container: HTMLElement, active: Element | null): Control[] {
   });
 }
 
-/** The record that the form of *control* edits. Text for 1 person must not go to another one. */
-const recordOf = (control: Control): string | undefined => control.form?.dataset.of;
+/**
+ * The record that *control* edits: a book id, or a book id and a person id. The text for 1
+ * book or person must not go to another one.
+ */
+export const recordOf = (control: Element): string | undefined => control.closest<HTMLElement>('[data-of]')?.dataset.of;
 
 /**
  * Set *html* into *container* and give the focus back to the same control. A control with an

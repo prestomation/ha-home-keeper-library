@@ -318,7 +318,7 @@ function readingSection(ctx: ViewCtx, book: Book): string {
       ${stars(row?.rating ?? null)}
       ${facts.length ? `<span class="hkl-muted">${escapeHTML(facts.join(' · '))}</span>` : ''}
     </div>
-    <div class="hkl-fields">${pageField}${started}${finished}${count}</div>
+    <div class="hkl-fields" data-of="${escapeHTML(`${book.id} ${pid ?? ''}`)}">${pageField}${started}${finished}${count}</div>
     ${household ? `<span class="hkl-eyebrow">${escapeHTML(t('book.household'))}</span><div class="hkl-household">${household}</div>` : ''}
   </section>`;
 }

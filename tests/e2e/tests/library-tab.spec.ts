@@ -111,6 +111,25 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     await restoreReading(bookId, 'alex', seedRow);
   });
 
+  test('saves a typed page on its own book when Back shows another book', async ({ page }) => {
+    const other = await bookByTitle('Dune');
+    const pageOf = async (title: string) => (await bookByTitle(title)).reading.alex?.page ?? null;
+    const before = await pageOf('Dune');
+    const tab = await openTab(page, `/books/${other.id}`);
+    await expect(tab.locator('h1')).toHaveText('Dune');
+    await page.evaluate((url) => {
+      history.pushState(null, '', url);
+      window.dispatchEvent(new CustomEvent('location-changed'));
+    }, `/home-keeper/library/books/${bookId}`);
+    await expect(tab.locator('h1')).toHaveText(TITLE);
+    await tab.locator('[data-k="r-page"]').fill('77');
+    await page.goBack();
+    await expect(tab.locator('h1')).toHaveText('Dune');
+    await expect(tab.locator('[data-k="r-page"]')).toHaveValue(before === null ? '' : String(before));
+    await expect.poll(() => pageOf(TITLE)).toBe(77);
+    expect(await pageOf('Dune')).toBe(before);
+  });
+
   test('sets the reading status and the rating', async ({ page }) => {
     const tab = await openTab(page, `/books/${bookId}`);
     await expect(tab.locator('[data-k="rs-want"]')).toHaveAttribute('aria-pressed', 'true');

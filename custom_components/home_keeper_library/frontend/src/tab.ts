@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { type Control, isUnchanged, readNumber, renderKeepFocus } from './dom';
+import { type Control, isUnchanged, readNumber, recordOf, renderKeepFocus } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -580,7 +580,10 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         return;
       case 'reading-field': {
         const v = el.dataset.num ? number : String(value) || null;
-        await this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v });
+        // Chrome sends this event when a render removes the field. The route can then be at
+        // another book, so the field tells its own book and person.
+        const [bookId, ...person] = (recordOf(el) ?? '').split(' ');
+        await this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v }, bookId, person.join(' ') || null);
         return;
       }
       case 'cover-file':

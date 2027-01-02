@@ -5,6 +5,13 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b5] - 2027-01-02
+
+### Fixed
+
+- **Reading fields.** If you type a page or a date and then go to another book, the library saves it
+  on the book where you typed it.
+
 ## [0.5.0b4] - 2027-01-02
 
 ### Fixed

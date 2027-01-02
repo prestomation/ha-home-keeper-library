@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: 382b596e2438
+source_hash: 4d16db2fdf3a
 ---
 
 # Tab and card
@@ -107,8 +107,8 @@ that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the 
 unsaved text and the camera video. A delegated listener for each event type reads the `data-act`,
 `data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
 layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message at text
-that is no number. A save sends only the changed fields (`dom.isUnchanged`). A delete asks
-first ([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) cannot close.
+that is no number. A save sends only the changed fields (`dom.isUnchanged`), each to its own record
+(`dom.recordOf`). A delete [asks first](confirm-dialog.md). A sheet of the scan cannot close.
 
 ### The card
 
