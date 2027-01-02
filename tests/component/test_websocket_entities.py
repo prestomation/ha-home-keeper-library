@@ -305,41 +305,41 @@ def _todo_entity(hass, entity_id: str):
 async def test_to_read_list_refuses_other_users(
     hass, setup_entry, call, persons
 ) -> None:
-    from homeassistant.components.todo import TodoItem, TodoItemStatus
     from homeassistant.core import Context
     from homeassistant.exceptions import HomeAssistantError
 
     store = setup_entry.runtime_data.store
     book = await _book(call)
-    bob_id = persons["user"].id
-    own = _todo_entity(hass, "todo.home_keeper_library_bob_to_read")
-    other = _todo_entity(hass, "todo.home_keeper_library_alice_to_read")
+
+    async def change(who: str, name: str, service: str, **data) -> None:
+        await hass.services.async_call(
+            TODO,
+            service,
+            data,
+            target={"entity_id": f"todo.home_keeper_library_{name}_to_read"},
+            blocking=True,
+            context=Context(user_id=persons[who].id),
+        )
+
     # Bob changes his own list.
-    own.async_set_context(Context(user_id=bob_id))
-    await own.async_create_todo_item(TodoItem(summary="Dune"))
+    await change("user", "bob", "add_item", item="Dune")
     assert store.reading_row(BOB, book["id"])["status"] == "want"
     # Bob cannot change the list of Alice.
     await call(
         "set_reading", {"book_id": book["id"], "person_id": ALICE, "status": "want"}
     )
-    other.async_set_context(Context(user_id=bob_id))
-    for attempt in (
-        other.async_create_todo_item(TodoItem(summary="Dune")),
-        other.async_update_todo_item(
-            TodoItem(uid=book["id"], status=TodoItemStatus.COMPLETED)
-        ),
-        other.async_delete_todo_items([book["id"]]),
+    for service, data in (
+        ("add_item", {"item": "Dune"}),
+        ("update_item", {"item": book["id"], "status": "completed"}),
+        ("remove_item", {"item": [book["id"]]}),
     ):
         with pytest.raises(HomeAssistantError) as info:
-            await attempt
+            await change("user", "alice", service, **data)
         assert info.value.translation_key == "todo_not_allowed"
         assert info.value.translation_placeholders == {"person": "Alice"}
     assert store.reading_row(ALICE, book["id"])["status"] == "want"
     # The admin user changes any list.
-    own.async_set_context(Context(user_id=persons["admin"].id))
-    await own.async_update_todo_item(
-        TodoItem(uid=book["id"], status=TodoItemStatus.COMPLETED)
-    )
+    await change("admin", "bob", "update_item", item=book["id"], status="completed")
     assert store.reading_row(BOB, book["id"])["status"] == "read"
     # Through the todo service, a user with no person cannot change the list.
     dan = await hass.auth.async_create_user("Dan", group_ids=["system-users"])
@@ -472,8 +472,29 @@ async def test_2_calls_on_a_to_read_list_keep_their_users(
             *(add(who, f"{who} {order}") for who in order), return_exceptions=True
         )
         for who, result in zip(order, results, strict=True):
-            assert isinstance(result, HomeAssistantError) is (who == "user")
+            if who == "admin":
+                assert result is None
+            else:
+                assert isinstance(result, HomeAssistantError)
+                assert result.translation_key == "todo_not_allowed"
     titles = [
         b["title"] for b in setup_entry.runtime_data.store.state["books"].values()
     ]
     assert len(titles) == 2 and all(title.startswith("admin") for title in titles)
+
+
+async def test_1_call_changes_2_to_read_lists(hass, setup_entry, persons) -> None:
+    """Home Assistant runs a call for 2 entities in another way."""
+    from homeassistant.core import Context
+
+    store = setup_entry.runtime_data.store
+    names = ("alice", "bob")
+    await hass.services.async_call(
+        "todo",
+        "add_item",
+        {"item": "Dune"},
+        target={"entity_id": [f"todo.home_keeper_library_{n}_to_read" for n in names]},
+        blocking=True,
+        context=Context(user_id=persons["admin"].id),
+    )
+    assert store.state["reading"][ALICE] and store.state["reading"][BOB]

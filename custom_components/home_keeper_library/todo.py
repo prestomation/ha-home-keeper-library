@@ -18,6 +18,7 @@ person does not share their reading, the list is unavailable and has no items.
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Coroutine
 from typing import Any
 
@@ -73,6 +74,9 @@ class ToReadList(PersonEntity, TodoListEntity):
         # The context of the service call that runs now. ``_context`` of the entity
         # stays after the call, so it does not show who calls a method.
         self._call: Context | None = None
+        # The task that can read the context but cannot start a method with it.
+        self._not_from: asyncio.Task[Any] | None = None
+        self._starts_request = False
 
     @callback
     def async_set_context(self, context: Context) -> None:
@@ -80,9 +84,14 @@ class ToReadList(PersonEntity, TodoListEntity):
 
         Home Assistant starts the method in the same step of the event loop. A read
         and a refused call start no method, so the context also goes away by itself.
+        An older Home Assistant makes a call for 1 entity without
+        ``async_request_call``. It starts the method in a new task, so a method in
+        the task of the call itself is a later caller, such as Assist after a read.
         """
         super().async_set_context(context)
         self._call = context
+        self._not_from = None if self._starts_request else asyncio.current_task()
+        self._starts_request = False
         self.hass.loop.call_soon(self._end_call)
 
     @callback
@@ -91,10 +100,16 @@ class ToReadList(PersonEntity, TodoListEntity):
 
     async def async_request_call[T](self, coro: Coroutine[Any, Any, T]) -> T:
         """Run a service call, and forget its context after it."""
-        try:
-            return await super().async_request_call(coro)
-        finally:
-            self._end_call()
+
+        async def run() -> T:
+            # Home Assistant sets the context at the start of *coro*.
+            self._starts_request = True
+            try:
+                return await coro
+            finally:
+                self._end_call()
+
+        return await super().async_request_call(run())
 
     async def _check_caller(self) -> None:
         """Refuse a change from a user who is not the person or an admin.
@@ -103,7 +118,7 @@ class ToReadList(PersonEntity, TodoListEntity):
         """
         context = self._call
         self._end_call()
-        if context is not None:
+        if context is not None and asyncio.current_task() is not self._not_from:
             actor = await people.actor_for_user(self.hass, context.user_id)
             if actor.is_admin or actor.person_id == self.person_id:
                 return
