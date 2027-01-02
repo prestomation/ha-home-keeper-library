@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: 0d180ef3a84b
+source_hash: 382b596e2438
 ---
 
 # Tab and card
@@ -104,7 +104,7 @@ The book filters are `q`, `status`, `room`, `shelf`, `reader`, `subject`, `owned
 `view`. `utils.filterBooks` and `sortBooks` apply them. An admin gets `status=not_on_ol`, the books
 to [send](open-library-contribute.md). Each view is a free function over `ViewCtx` (`tab-types.ts`)
 that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the focus, the caret,
-each unsaved text and the camera video. A delegated listener for each event type reads the `data-act`,
+unsaved text and the camera video. A delegated listener for each event type reads the `data-act`,
 `data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
 layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message at text
 that is no number. A save sends only the changed fields (`dom.isUnchanged`). A delete asks

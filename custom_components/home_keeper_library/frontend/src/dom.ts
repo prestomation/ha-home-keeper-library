@@ -3,8 +3,8 @@
 
 import { parseNumber, parseWhole } from './utils';
 
-/** The input types that keep what the user types across a render. */
-const TEXT_TYPES = ['text', 'search', 'number', 'date', 'password'];
+/** The input types that keep what the user types across a render, also with no form. */
+const TEXT_TYPES = ['text', 'search', 'number', 'date'];
 
 /** The elements from the child of *top* down to *el*. */
 function pathTo(top: Node, el: Element): Element[] {
