@@ -29,7 +29,9 @@ DAY = date(2026, 10, 5)
 DAYS = st.integers(0, 5)
 PICK = st.integers(0, 20)
 CALLS = st.integers(0, 3)
-CHANGES = st.sampled_from(["due", "due", "return", "delete"])
+CHANGES = st.sampled_from(
+    ["due", "due", "return", "delete", "complete the task", "delete the task"]
+)
 
 
 class LoanTasks(RuleBasedStateMachine):
@@ -56,6 +58,7 @@ class LoanTasks(RuleBasedStateMachine):
         self.entry = "entry"
         self.links: dict[str, str] = {}
         self.deleting: set[str] = set()
+        self.deleted: set[str] = set()
         self.passes = p.Passes(2)
         # A user makes this change after so many calls of the sync.
         self.during: Callable[[], None] | None = None
@@ -76,6 +79,8 @@ class LoanTasks(RuleBasedStateMachine):
 
     def _delete_task(self, task_id: str) -> None:
         event = self._event(self.tasks.pop(task_id))
+        if task_id not in self.deleting:
+            self.deleted.add(task_id)
         if loan_id := lt.loan_without_task(self.loans, event, self.deleting):
             self.loans[loan_id].update(hk_task_id=None, add_task=False)
 
@@ -84,7 +89,6 @@ class LoanTasks(RuleBasedStateMachine):
         if self.during is not None and self.during_in == 0:
             change, self.during = self.during, None
             change()
-            self.passes.request()
         self.during_in -= 1
 
     def _do(self, op: lt.LoanTaskOp) -> bool:
@@ -95,8 +99,7 @@ class LoanTasks(RuleBasedStateMachine):
             return True
         match op:
             case lt.BindTaskOp():
-                if op.loan_id in self.loans:
-                    self.loans[op.loan_id]["hk_task_id"] = op.task_id
+                self._link(op.loan_id, op.task_id)
             case lt.AddTaskOp():
                 assert lt.wants_task(self.loans[op.loan_id])
                 payload = lt.add_task_payload(
@@ -107,18 +110,23 @@ class LoanTasks(RuleBasedStateMachine):
                 )
                 self._wait_for_an_answer()
                 task_id = self._add_task(payload)
-                if op.loan_id in self.loans:
-                    self.loans[op.loan_id]["hk_task_id"] = task_id
+                self._wait_for_an_answer()
+                self._link(op.loan_id, task_id)
             case lt.CompleteTaskOp():
                 self._wait_for_an_answer()
+                if op.task_id not in self.tasks:
+                    return True
                 self._complete_task(op.task_id)
             case lt.DeleteTaskOp():
                 self.deleting.add(op.task_id)
                 self._wait_for_an_answer()
-                self._delete_task(op.task_id)
+                if op.task_id in self.tasks:
+                    self._delete_task(op.task_id)
                 self.deleting.discard(op.task_id)
             case lt.UpdateDueOp():
                 self._wait_for_an_answer()
+                if op.task_id not in self.tasks:
+                    return True
                 self.tasks[op.task_id].update(due=op.due, next_due=op.due)
             case lt.ForgetTaskOp():
                 if op.loan_id in self.loans:
@@ -127,6 +135,15 @@ class LoanTasks(RuleBasedStateMachine):
                 if op.loan_id in self.loans and m.is_open(self.loans[op.loan_id]):
                     self._return(op.loan_id)
         return False
+
+    def _link(self, loan_id: str, task_id: str) -> None:
+        if loan := self.loans.get(loan_id):
+            op = lt.link_op(self.loans, loan_id, task_id, self.deleted)
+            if isinstance(op, lt.BindTaskOp):
+                loan["hk_task_id"] = task_id
+            else:
+                loan["hk_task_id"] = None
+                loan["add_task"] = loan["add_task"] and not op.disable
 
     def _plan(self) -> lt.LoanTaskPlan:
         self.links.update(lt.task_links(self.loans))
@@ -139,6 +156,7 @@ class LoanTasks(RuleBasedStateMachine):
         step = p.Next.PASS
         while step is p.Next.PASS:
             self.passes.begin()
+            self.deleted.clear()
             plan = self._plan()
             refused = [self._do(op) for op in plan.steps(lambda: self.loans)]
             step = self.passes.end(p.PassResult(plan.changes_loans, any(refused)))
@@ -226,6 +244,10 @@ class LoanTasks(RuleBasedStateMachine):
         def during() -> None:
             if not self.loans:
                 return
+            if change.endswith("the task"):
+                self._change_a_task_during_the_sync(index, change)
+                return
+            self.passes.request()
             loan_id = self._pick(self.loans, index)
             loan = self.loans[loan_id]
             if change == "delete":
@@ -239,6 +261,33 @@ class LoanTasks(RuleBasedStateMachine):
                 self.loans[loan_id], _ = m.update_loan(loan, {"due": day})
 
         self.during, self.during_in = during, calls
+
+    def _change_a_task_during_the_sync(self, index: int, change: str) -> None:
+        """The loan can have no link to the task yet."""
+        open_tasks = {
+            task_id: task
+            for task_id, task in self.tasks.items()
+            if self._is_own(task) and not lt.task_is_completed(task)
+        }
+        if not open_tasks:
+            return
+        task_id = self._pick(open_tasks, index)
+        event = self._event(self.tasks[task_id])
+        loan_id = str(lt.loan_id_of(event))
+        loan = self.loans.get(loan_id)
+        if loan is not None and change == "complete the task":
+            self.ended.add(loan_id)
+        elif loan is not None and lt.wants_task(loan):
+            self.refused.add(loan_id)
+        if change == "delete the task":
+            self._delete_task(task_id)
+            return
+        self._complete_task(task_id)
+        if returned := lt.loan_to_return(self.loans, event):
+            self._return(returned)
+            self.passes.request()
+        elif loan is not None:
+            self.passes.request()
 
     @precondition(lambda self: self.loans)
     @rule(index=PICK, due=st.none() | DAYS, calls=CALLS, change=CHANGES, new_due=DAYS)

@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: cb957dae9823
+source_hash: 56dd14cc6aa0
 ---
 
 # Loans and Home Keeper tasks
@@ -102,6 +102,8 @@ Keeper takes loan tasks.
 - `home_keeper_task_deleted` of the linked task clears the task id and turns `add_task` off, if
   the loan wants a task (`loan_tasks.loan_without_task`). The event of a delete by the library
   itself does not count.
+- The user can delete a task before the library stores its id. `loan_tasks.link_op` then turns
+  `add_task` off in place of the link.
 
 `tests/unit/test_loan_tasks_model.py` mixes the steps of a user, of another tool and of a
 restore, and checks the goals after each step.

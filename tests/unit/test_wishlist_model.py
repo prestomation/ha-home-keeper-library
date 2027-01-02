@@ -184,6 +184,14 @@ class Wishlist(RuleBasedStateMachine):
         self._leave(book_id)
         self._sync()
 
+    def _wish_again(self, book_id: str) -> None:
+        """The book leaves the wishlist and comes back to it."""
+        person_id = self.state["books"][book_id]["wishlist"]["person_id"]
+        self._leave(book_id)
+        entry = m.build_wishlist(person_id, buy=True, now=NOW)
+        self.state["books"][book_id]["wishlist"] = entry
+        self.expected[book_id] = (True, False)
+
     def _leave(self, book_id: str) -> None:
         book = self.state["books"][book_id]
         w.orphan_item(self.state, book["wishlist"])
@@ -194,13 +202,15 @@ class Wishlist(RuleBasedStateMachine):
         book_id=BOOKS,
         person_id=PEOPLE,
         calls=st.integers(0, 3),
-        change=st.sampled_from(["buy", "leave"]),
+        change=st.sampled_from(["buy", "leave", "again"]),
     )
     def wish_and_change_it_during_the_sync(
         self, book_id: str, person_id: str, calls: int, change: str
     ) -> None:
         def during() -> None:
-            if change == "leave":
+            if change == "again":
+                self._wish_again(book_id)
+            elif change == "leave":
                 self._leave(book_id)
             else:
                 self.state["books"][book_id]["wishlist"]["buy"] = False
@@ -283,6 +293,45 @@ class Wishlist(RuleBasedStateMachine):
             self.expected[book_id] = (False, self.expected[book_id][1])
         self.now += w.ABSENT_SECONDS
         self._sync()
+
+    @rule(
+        index=PICK,
+        other=BOOKS,
+        completed=st.booleans(),
+        moves=st.booleans(),
+        calls=st.integers(0, 2),
+    )
+    def change_a_book_when_its_item_goes_away(
+        self, index: int, other: str, completed: bool, moves: bool, calls: int
+    ) -> None:
+        """The sync adds another book at that time. The change of the user wins."""
+        self.leave_the_wishlist(other, False)
+        if (picked := self._pick_item(index)) is None or picked[2] is None:
+            return
+        todo, item, book_id = picked
+        before = self.expected[book_id]
+        if completed:
+            item["status"] = "completed"
+            self.expected[book_id] = (False, True)
+        else:
+            todo.items.remove(item)
+            self._sync()
+            self.now += w.ABSENT_SECONDS
+            self.expected[book_id] = (False, before[1])
+
+        def during() -> None:
+            entry = self.state["books"][book_id]["wishlist"]
+            person_id = "ben" if entry["person_id"] == "ann" else "ann"
+            if moves and self.selected[person_id] != self._list_of(book_id):
+                entry["person_id"] = person_id
+                # The plan is written before the move, or it has no effect.
+                self.expected[book_id] = (entry["buy"], entry["bought"])
+            else:
+                self._wish_again(book_id)
+
+        self.during, self.during_in = during, calls
+        self.wish(other, "ann", True, False)
+        self.during = None
 
     @precondition(lambda self: self.lists)
     @rule(book_id=BOOKS, index=PICK)

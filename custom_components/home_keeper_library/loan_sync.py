@@ -56,6 +56,8 @@ class LoanSync(PassRunner):
         self._links: dict[str, str] = {}
         # The tasks that the library deletes now.
         self._deleting: set[str] = set()
+        # The tasks that the user deleted since the last read.
+        self._deleted: set[str] = set()
         # A call of this pass gave an error.
         self._failed = False
         # The Home Keeper link turns this on while Home Keeper takes loan tasks.
@@ -127,6 +129,7 @@ class LoanSync(PassRunner):
         if not self._available():
             return PassResult()
         self._failed = False
+        self._deleted.clear()
         response = await self._hk("list_tasks", {}, response=True)
         if not isinstance(response, dict) or not isinstance(
             response.get("tasks"), list
@@ -146,7 +149,7 @@ class LoanSync(PassRunner):
         store = self._coordinator.store
         match op:
             case loan_tasks.BindTaskOp():
-                await store.set_loan_task(op.loan_id, op.task_id)
+                await self._link(op.loan_id, op.task_id)
             case loan_tasks.AddTaskOp():
                 await self._add_task(store.state["loans"][op.loan_id])
             case loan_tasks.CompleteTaskOp():
@@ -182,7 +185,15 @@ class LoanSync(PassRunner):
         result = await self._hk("add_task", payload, response=True)
         task_id = result.get("task_id") if isinstance(result, dict) else None
         if isinstance(task_id, str):
-            await store.set_loan_task(loan["id"], task_id)
+            await self._link(loan["id"], task_id)
+
+    async def _link(self, loan_id: str, task_id: str) -> None:
+        store = self._coordinator.store
+        op = loan_tasks.link_op(store.state["loans"], loan_id, task_id, self._deleted)
+        if isinstance(op, loan_tasks.BindTaskOp):
+            await store.set_loan_task(loan_id, task_id)
+        else:
+            await store.forget_loan_task(loan_id, disable=op.disable)
 
     @callback
     def _on_completed(self, event: Event[Any]) -> None:
@@ -203,6 +214,9 @@ class LoanSync(PassRunner):
     def _on_deleted(self, event: Event[Any]) -> None:
         if not self.enabled:
             return
+        task_id = event.data.get("task_id")
+        if task_id not in self._deleting:
+            self._deleted.add(task_id)
         store = self._coordinator.store
         if loan_id := loan_tasks.loan_without_task(
             store.state["loans"], event.data, self._deleting

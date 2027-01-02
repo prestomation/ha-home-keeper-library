@@ -133,6 +133,8 @@ class SyncPlan:
     #: The items that were not on their list, with the time of the first such read.
     #: It is no step. The caller gives it to the next plan.
     absent: dict[tuple[str, str], float] = field(default_factory=dict)
+    #: The wishlist entry of each book at the time of the plan. It is no step.
+    entries: dict[str, dict[str, Any]] = field(default_factory=dict, compare=False)
 
     @property
     def empty(self) -> bool:
@@ -263,6 +265,7 @@ def plan_sync(
         entity_id = linked or target
         if entity_id is None:
             continue
+        plan.entries[book_id] = dict(entry)
         uid = entry.get("todo_uid")
         items = lists.get(entity_id)
         if items is None:
@@ -337,7 +340,8 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
 
     Each step in ``adds`` and ``removes`` is a call that worked. The document can
     be different from the one of the plan, because a user can change it during a
-    call.
+    call. A step for a book with another wishlist entry now has no effect, and the next
+    pass plans it again. An item that was added is always recorded.
     """
     changed: list[str] = []
     # The orphan rows that have no more use.
@@ -346,6 +350,10 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
     def entry_of(book_id: str) -> dict[str, Any]:
         return (state["books"].get(book_id) or {}).get("wishlist") or {}
 
+    def planned_entry(book_id: str) -> dict[str, Any]:
+        entry = entry_of(book_id)
+        return entry if plan.entries.get(book_id) == entry else {}
+
     for add in plan.adds:
         link = {"todo_entity": add.entity_id, "todo_summary": add.summary}
         if entry := entry_of(add.book_id):
@@ -353,17 +361,17 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
         else:
             orphan_item(state, link)
     for bind in plan.binds:
-        if entry := entry_of(bind.book_id):
+        if entry := planned_entry(bind.book_id):
             entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
             entry.pop("todo_summary", None)
             dropped.add((bind.entity_id, bind.uid))
     for bought in plan.bought:
-        if entry := entry_of(bought.book_id):
+        if entry := planned_entry(bought.book_id):
             entry.update(bought=True, buy=False)
             _unlink(entry)
             changed.append(bought.book_id)
     for unbind in plan.unbinds:
-        entry = entry_of(unbind.book_id)
+        entry = planned_entry(unbind.book_id)
         if not entry:
             continue
         if unbind.buy_off:

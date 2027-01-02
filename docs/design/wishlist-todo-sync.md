@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/pass_runner.py
   - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: 6b3513a51187
+source_hash: f2e85da958e4
 ---
 
 # Wishlist and to-do sync
@@ -79,7 +79,8 @@ refuse calls, get a new entity id or go away.
 `WishlistSync` runs a pass after each store change, when a list in use changes state, and every 10
 minutes. A pass reads each list with the `todo` service `get_items`, and applies the steps of
 `SyncPlan.calls` with `remove_item` and `add_item`. It then writes the plan, with only the calls
-that worked (`SyncPlan.keep`), with `LibraryStore.apply_wishlist_plan`. A pass that changed the
+that worked (`SyncPlan.keep`), with `LibraryStore.apply_wishlist_plan`. A step for a book whose
+wishlist entry changed after the plan has no effect (`SyncPlan.entries`). A pass that changed the
 store runs again, so a new item is bound in the same run. A change during a pass also starts one
 more pass. 1 run has at most 10 passes (`passes.Passes`, see [loans](loans-home-keeper.md#sync)).
 A lock runs 1 run at a time. A list with the state `unknown` or `unavailable` is a list that does

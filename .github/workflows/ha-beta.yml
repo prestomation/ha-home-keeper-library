@@ -195,9 +195,28 @@ jobs:
       - name: Run mypy
         run: mypy custom_components/home_keeper_library
 
+  models:
+    name: Model tests with random inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install unit test deps
+        run: pip install pytest PyYAML hypothesis
+
+      # A PR uses the same inputs in each run, so that it never fails by chance.
+      # This job looks for a sequence that those inputs do not have.
+      - name: Run the model tests
+        run: bash ci/test-models-random.sh 20
+
   report:
     name: File a regression issue
-    needs: [integration, e2e, typing]
+    needs: [integration, e2e, typing, models]
     # A job that hits its `timeout-minutes` ends as `cancelled`, not `failure`, so
     # `failure()` alone lets a timed-out nightly go quiet. `!cancelled()` stays true
     # when only a job timed out, and is false when someone cancels the whole run by
@@ -220,7 +239,8 @@ jobs:
             const body = `Nightly Home Assistant \`beta\` run failed: ${runUrl}\n\n` +
               `This integration may be broken on the next Home Assistant release. ` +
               `Check which job failed or timed out — \`typing\` points at a deprecated or changed ` +
-              `API, \`integration\`/\`e2e\` at behavior that no longer works.`;
+              `API, \`integration\`/\`e2e\` at behavior that no longer works, and \`models\` at a ` +
+              `bug of this integration that does not depend on Home Assistant.`;
 
             // Make sure the label exists before searching or applying it.
             try {
@@ -244,7 +264,7 @@ jobs:
             } else {
               const { data: issue } = await github.rest.issues.create({
                 ...context.repo,
-                title: 'Fails against the Home Assistant beta',
+                title: 'The nightly run fails',
                 body, labels: [label],
               });
               core.notice(`Opened issue #${issue.number}`);
@@ -254,12 +274,13 @@ jobs:
   # regression does not stay open. A manual run neither files nor closes.
   close-on-recovery:
     name: Close the regression issue
-    needs: [integration, e2e, typing]
+    needs: [integration, e2e, typing, models]
     if: >
       github.event_name == 'schedule' &&
       needs.integration.result == 'success' &&
       needs.e2e.result == 'success' &&
-      needs.typing.result == 'success'
+      needs.typing.result == 'success' &&
+      needs.models.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       issues: write

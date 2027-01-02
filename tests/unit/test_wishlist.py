@@ -195,19 +195,25 @@ def test_a_book_that_waits_for_its_item_takes_no_orphan() -> None:
     assert plan.removes == [w.RemoveOp(LIST, "u1")]
 
 
+def _apply(state: dict, plan) -> list[str]:
+    """Apply a plan that is made for *state* as it is now."""
+    plan.entries = {k: dict(b["wishlist"] or {}) for k, b in state["books"].items()}
+    return w.apply_plan(state, plan)
+
+
 def test_apply_plan() -> None:
     state = _state()
     entry = state["books"]["dune"]["wishlist"]
-    assert w.apply_plan(state, w.SyncPlan(adds=[w.AddOp("dune", LIST, "x")])) == []
+    assert _apply(state, w.SyncPlan(adds=[w.AddOp("dune", LIST, "x")])) == []
     assert (entry["todo_entity"], entry["todo_uid"]) == (LIST, None)
     assert entry["todo_summary"] == "x"
-    assert w.apply_plan(state, w.SyncPlan(binds=[w.BindOp("dune", LIST, "u1")])) == []
+    assert _apply(state, w.SyncPlan(binds=[w.BindOp("dune", LIST, "u1")])) == []
     assert (entry["todo_entity"], entry["todo_uid"]) == (LIST, "u1")
     assert "todo_summary" not in entry
     for _ in range(2):
         plan = w.SyncPlan(unbinds=[w.UnbindOp("dune", "u1")])
         entry.update(todo_entity=LIST)
-        assert w.apply_plan(state, plan) == []
+        assert _apply(state, plan) == []
         assert (entry["todo_entity"], entry["todo_uid"]) == (None, None)
         assert entry["buy"] is True
         assert state["todo_orphans"] == [{"entity_id": LIST, "uid": "u1"}]
@@ -217,23 +223,23 @@ def test_apply_plan() -> None:
     ]
     drop = [w.DropOrphanOp(LIST, "u2")]
     plan = w.SyncPlan(removes=[w.RemoveOp(LIST, "u1")], drop_orphans=drop)
-    assert w.apply_plan(state, plan) == []
+    assert _apply(state, plan) == []
     assert state["todo_orphans"] == [{"entity_id": "todo.x", "uid": "u1"}]
 
 
 def test_apply_plan_tells_which_books_changed() -> None:
     bought = _state(todo_entity=LIST, todo_uid="u1")
-    assert w.apply_plan(bought, w.SyncPlan(bought=[w.BoughtOp("dune")])) == ["dune"]
+    assert _apply(bought, w.SyncPlan(bought=[w.BoughtOp("dune")])) == ["dune"]
     entry = bought["books"]["dune"]["wishlist"]
     assert entry["bought"] is True and entry["buy"] is False
     assert entry["todo_entity"] is None and entry["todo_uid"] is None
     off = _state(todo_entity=LIST, todo_uid="u1")
     plan = w.SyncPlan(unbinds=[w.UnbindOp("dune", buy_off=True)])
-    assert w.apply_plan(off, plan) == ["dune"]
+    assert _apply(off, plan) == ["dune"]
     entry = off["books"]["dune"]["wishlist"]
     assert entry["buy"] is False and entry["todo_entity"] is None
     assert off["todo_orphans"] == []
-    assert w.apply_plan(off, plan) == [], "buy is off before the step"
+    assert _apply(off, plan) == [], "buy is off before the step"
 
 
 def test_apply_plan_to_a_book_that_left_the_wishlist() -> None:
@@ -245,7 +251,7 @@ def test_apply_plan_to_a_book_that_left_the_wishlist() -> None:
     state = _state()
     state["books"]["dune"]["wishlist"] = None
     before = m.clone(state)
-    assert w.apply_plan(state, plan) == []
+    assert _apply(state, plan) == []
     assert state == before
 
 
@@ -253,7 +259,7 @@ def test_an_item_that_no_read_found_becomes_an_orphan() -> None:
     """The book leaves the wishlist, or Buy turns off, before a read finds its item."""
     row = {"entity_id": LIST, "uid": None, "summary": "Old title"}
     state = _state(buy=False, todo_entity=LIST, todo_summary="Old title")
-    w.apply_plan(state, _plan(state, {LIST: []}))
+    _apply(state, _plan(state, {LIST: []}))
     entry = state["books"]["dune"]["wishlist"]
     assert entry["todo_entity"] is None and "todo_summary" not in entry
     assert state["todo_orphans"] == [row]
@@ -264,18 +270,18 @@ def test_an_item_that_no_read_found_becomes_an_orphan() -> None:
     plan = _plan(state, {LIST: items})
     assert plan.find_orphans == [w.FindOrphanOp(LIST, "Old title", "u1")]
     assert plan.drop_orphans == [] and plan.absent == {(LIST, "2 Old title"): 0.0}
-    w.apply_plan(state, plan)
+    _apply(state, plan)
     assert state["todo_orphans"] == [{"entity_id": LIST, "uid": "u1"}, row]
     # The time starts again, because the second row can be newer than the first one.
     plan = _plan(state, {LIST: items}, now=w.ABSENT_SECONDS, absent=plan.absent)
     assert plan.removes == [w.RemoveOp(LIST, "u1")] and plan.drop_orphans == []
     assert plan.absent == {(LIST, "1 Old title"): w.ABSENT_SECONDS}
-    w.apply_plan(state, plan)
+    _apply(state, plan)
     plan = _plan(state, {LIST: []}, now=2 * w.ABSENT_SECONDS, absent=plan.absent)
     assert plan.drop_orphans == [w.DropOrphanOp(LIST, None, "Old title")]
-    w.apply_plan(state, plan)
+    _apply(state, plan)
     assert state["todo_orphans"] == []
-    w.apply_plan(state, plan)
+    _apply(state, plan)
     assert _plan(state, {LIST: None}).empty
 
 
@@ -283,10 +289,10 @@ def test_a_row_drops_only_its_own_text() -> None:
     state = m.empty_state()
     for entity_id, text in ((LIST, "a"), ("todo.x", "b"), (LIST, "b"), (LIST, "b")):
         w.orphan_item(state, {"todo_entity": entity_id, "todo_summary": text})
-    w.apply_plan(state, w.SyncPlan(drop_orphans=[w.DropOrphanOp(LIST, None, "b")]))
+    _apply(state, w.SyncPlan(drop_orphans=[w.DropOrphanOp(LIST, None, "b")]))
     left = [(row["entity_id"], row["summary"]) for row in state["todo_orphans"]]
     assert left == [(LIST, "a"), ("todo.x", "b"), (LIST, "b")]
-    w.apply_plan(state, w.SyncPlan(find_orphans=[w.FindOrphanOp(LIST, "b", "u")]))
+    _apply(state, w.SyncPlan(find_orphans=[w.FindOrphanOp(LIST, "b", "u")]))
     assert state["todo_orphans"][2] == {"entity_id": LIST, "uid": "u"}
 
 
@@ -294,7 +300,7 @@ def test_an_item_for_a_book_that_left_during_the_call_is_an_orphan() -> None:
     state = _state()
     state["books"]["dune"]["wishlist"] = None
     adds = [w.AddOp("dune", LIST, "x"), w.AddOp("no", LIST, "y")]
-    assert w.apply_plan(state, w.SyncPlan(adds=adds)) == []
+    assert _apply(state, w.SyncPlan(adds=adds)) == []
     rows = [{"entity_id": LIST, "uid": None, "summary": text} for text in "xy"]
     assert state["todo_orphans"] == rows
 
@@ -381,5 +387,23 @@ def test_a_problem_with_1_book_does_not_stop_the_other_ones() -> None:
     assert [op.book_id for op in plan.adds] == ["emma"]
     state["books"]["emma"]["wishlist"].update(todo_entity="todo.q", todo_uid="u")
     unbinds = [w.UnbindOp("gone", "x"), w.UnbindOp("emma", "u")]
-    w.apply_plan(state, w.SyncPlan(unbinds=unbinds))
+    _apply(state, w.SyncPlan(unbinds=unbinds))
     assert state["todo_orphans"] == [{"entity_id": "todo.q", "uid": "u"}]
+
+
+def test_a_step_for_an_entry_that_changed_has_no_effect() -> None:
+    """The book leaves the wishlist and comes back while a call of the plan runs."""
+    summary = "Dune by Frank Herbert"
+    gone = {(LIST, "u"): -w.ABSENT_SECONDS}
+    for entry, items, field in (
+        ({"todo_entity": LIST, "todo_uid": "u"}, [], "unbinds"),
+        ({"todo_entity": LIST, "todo_uid": "u"}, [_item("u", done=True)], "bought"),
+        ({}, [_item("u", summary)], "binds"),
+    ):
+        state = _state(**entry)
+        plan = _plan(state, {LIST: items}, absent=gone)
+        assert getattr(plan, field), field
+        state["books"]["dune"]["wishlist"] = m.build_wishlist("p", buy=True, now="x")
+        before = m.clone(state)
+        assert w.apply_plan(state, plan) == [], field
+        assert state == before, field

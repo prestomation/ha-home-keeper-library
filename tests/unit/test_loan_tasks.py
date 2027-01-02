@@ -229,3 +229,13 @@ def test_plan_flags() -> None:
         assert not plan.empty, field
         again = field in ("adds", "binds", "deletes", "returns")
         assert plan.changes_loans is again, field
+
+
+def test_a_task_that_the_user_deleted_gets_no_link() -> None:
+    """The user deletes the task before the library links the loan to it."""
+    wants = {"add_task": True, "due": "2026-10-09", "returned": None}
+    loans = {"a": wants, "b": {**wants, "due": None}}
+    assert lt.link_op(loans, "a", "t1", {"t2"}) == lt.BindTaskOp("a", "t1")
+    for loan_id, disable in (("a", True), ("b", False), ("gone", False)):
+        op = lt.link_op(loans, loan_id, "t1", {"t1"})
+        assert op == lt.ForgetTaskOp(loan_id, disable=disable)

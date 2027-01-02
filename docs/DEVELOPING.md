@@ -67,7 +67,8 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 that the release names, and closes it on a stable release (`ci/release-issues.py`).
 
 **Nightly, gating nothing:** `ha-beta.yml` runs the Docker and browser tiers against the
-Home Assistant beta and type-checks against a pre-release, then files and closes 1 reusable issue.
+Home Assistant beta and type-checks against a pre-release. It also runs the model tests with
+random inputs (`ci/test-models-random.sh`). Then it files and closes 1 reusable issue.
 
 **Weekly, gating nothing:** `integration.yml` and `e2e.yml` run against Home Keeper `main`, so a
 breaking change in Home Keeper shows before the pinned tag moves.

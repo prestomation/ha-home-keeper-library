@@ -236,6 +236,20 @@ def loan_without_task(
     return loan_id if loan_id is not None and wants_task(loans[loan_id]) else None
 
 
+def link_op(
+    loans: dict[str, dict[str, Any]], loan_id: str, task_id: str, deleted: set[str]
+) -> BindTaskOp | ForgetTaskOp:
+    """The step that links a loan to a task that was added or found in this pass.
+
+    *deleted* has the ids of the tasks that the user deleted during the pass. The loan
+    had no link then, so the event did not find it, but the choice of the user counts.
+    """
+    if task_id not in deleted:
+        return BindTaskOp(loan_id, task_id)
+    loan = loans.get(loan_id)
+    return ForgetTaskOp(loan_id, disable=loan is not None and wants_task(loan))
+
+
 def _linked_loan(loans: dict[str, dict[str, Any]], event: dict[str, Any]) -> str | None:
     loan_id = loan_id_of(event)
     loan = loans.get(loan_id) if loan_id else None
@@ -332,6 +346,7 @@ __all__ = [
     "ReturnLoanOp",
     "UpdateDueOp",
     "add_task_payload",
+    "link_op",
     "loan_id_of",
     "loan_to_return",
     "loan_without_task",

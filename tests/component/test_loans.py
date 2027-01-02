@@ -492,3 +492,53 @@ async def test_a_loan_cannot_end_before_it_starts(hass, setup_entry, call) -> No
     with pytest.raises(ServiceValidationError) as err:
         await call("update_loan", {"loan_id": loan["id"], "started": _due(1)})
     assert err.value.translation_key == "returned_before_start"
+
+
+async def test_a_task_that_the_user_deletes_at_once_stays_away(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user deletes the new task before the library has its id."""
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        result = await real(service, payload, response=response)
+        if service == "add_task":
+            data = {"task_id": result["task_id"]}
+            await hass.services.async_call("home_keeper", "delete_task", data, True)
+            await hass.async_block_till_done()
+        return result
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    loan = await _lend(call)
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert len(_calls(hass, "add_task")) == 1
+
+
+async def test_a_task_of_a_restore_that_the_user_deletes_stays_away(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user deletes a task that the library found, before the link is stored."""
+    sync = setup_entry.runtime_data.loan_sync
+    loan = await _lend(call)
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    task_id, stored["hk_task_id"] = stored["hk_task_id"], None
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        result = await real(service, payload, response=response)
+        if service == "list_tasks" and task_id in _fake(hass)["tasks"]:
+            data = {"task_id": task_id}
+            await hass.services.async_call("home_keeper", "delete_task", data, True)
+            await hass.async_block_till_done()
+        return result
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    await sync.async_reconcile()
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert len(_calls(hass, "add_task")) == 1

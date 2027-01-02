@@ -22,8 +22,8 @@ is the single source of truth (see `RELEASE.md`).
   gone. The library also follows a list that gets a new entity ID.
 - **Wishlist list choices.** You cannot select a **To read** list or a Home Keeper Media list as a
   wishlist to-do list. A new item on these lists adds a book, a movie or a game.
-- **Changes during sync.** You can change a loan or the wishlist while the library updates Home
-  Keeper tasks or to-do lists. The library no longer misses that change.
+- **Changes during sync.** You can change a loan, its task or the wishlist while the library
+  updates Home Keeper tasks or to-do lists. The library no longer misses that change.
 - **Home Keeper errors.** If Home Keeper gives an error for a loan task, the library tries again
   after 1 minute.
 - **Voice and To read lists.** Assist can change a **To read** list also after another user opened
