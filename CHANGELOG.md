@@ -5,6 +5,14 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b6] - 2027-01-02
+
+### Fixed
+
+- **Hidden imported books.** The **Books** page opens with all books if none of them is marked as owned,
+  as after most Goodreads imports. If the page hides books that are not marked as
+  owned, it gives their number and a link to all books (Fixes #105).
+
 ## [0.5.0b4] - 2027-01-02
 
 ### Fixed

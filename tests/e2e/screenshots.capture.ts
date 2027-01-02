@@ -13,7 +13,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { library } from './ha-ws';
-import { adminState, bookByTitle, fakeCamera, libraryTab, noServiceWorker, openCard, openTab } from './tests/helpers';
+import { adminState, bookByTitle, deleteNoCopyBooks, fakeCamera, importNoCopyBooks, libraryTab, noServiceWorker, openCard, openTab } from './tests/helpers';
 import { PHONE } from './viewports';
 
 const SHOT_DIR = resolve(__dirname, process.env.SHOT_DIR || '../../docs/images');
@@ -251,12 +251,29 @@ async function confirmShots(page: Page, width: 'desktop' | 'mobile'): Promise<vo
   await deleteScanned();
 }
 
+/** The Import dialog with the preview of the sample Goodreads file, then the result of an import. */
+async function importShots(page: Page, width: 'desktop' | 'mobile'): Promise<void> {
+  const tab = await openTab(page, '/import');
+  await tab.locator('[data-k="im-file"]').setInputFiles(resolve(__dirname, 'seed/goodreads_sample.csv'));
+  await expect(tab.locator('.hkl-dialog .hkl-chips')).toContainText('New books', { timeout: 30_000 });
+  if (width === 'desktop') await tab.locator('.hkl-details summary').click();
+  await tab.locator('[data-k="import-no-copy"]').scrollIntoViewIfNeeded();
+  await shot(page, `import-${width}`);
+  await importNoCopyBooks(tab);
+  // The toast covers the buttons at phone width, so wait until it is gone.
+  await page.waitForTimeout(6_000);
+  await tab.locator('[data-k="import-show"]').scrollIntoViewIfNeeded();
+  await shot(page, `import-result-${width}`);
+  await deleteNoCopyBooks();
+}
+
 test.describe.configure({ mode: 'serial' });
 
 test('capture the Library screenshots', async ({ page, browser }) => {
   test.setTimeout(300_000);
   await noServiceWorker(page.context());
   await deleteScanned();
+  await deleteNoCopyBooks();
   await page.setViewportSize(DESKTOP_SHOT);
 
   // Books grid.
@@ -296,12 +313,8 @@ test('capture the Library screenshots', async ({ page, browser }) => {
   await coversLoaded(page);
   await shot(page, 'wishlist-desktop');
 
-  // Import, after the dry run of the sample Goodreads file.
-  tab = await openTab(page, '/import');
-  await tab.locator('[data-k="im-file"]').setInputFiles(resolve(__dirname, 'seed/goodreads_sample.csv'));
-  await expect(tab.locator('.hkl-dialog .hkl-chips')).toContainText('New books', { timeout: 30_000 });
-  await tab.locator('.hkl-details summary').click();
-  await shot(page, 'import-desktop');
+  // Import: the preview and the result.
+  await importShots(page, 'desktop');
 
   // Settings.
   tab = await openTab(page, '/settings');
@@ -341,6 +354,7 @@ test('capture the Library screenshots', async ({ page, browser }) => {
   await openTab(page, '/books');
   await coversLoaded(page);
   await shot(page, 'books-mobile');
+  await importShots(page, 'mobile');
 
   await openTab(page, `/books/${left.id}`);
   await coversLoaded(page);

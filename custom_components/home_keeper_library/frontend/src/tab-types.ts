@@ -46,6 +46,8 @@ export interface ImportState {
   replaceReading: boolean;
   summary: ImportSummary | null;
   busy: boolean;
+  /** True while the import, not a preview, runs. The fields are then off. */
+  running: boolean;
   error: string;
   done: boolean;
 }

@@ -36,6 +36,14 @@ function change(node, value) {
   node.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
+/** Take the copies of the books that pass *test* out of *state*. */
+function noCopies(state, test = () => true) {
+  const gone = new Set(state.books.filter(test).map((b) => b.id));
+  for (const book of state.books) if (gone.has(book.id)) Object.assign(book, { owned: false, copy_count: 0 });
+  state.copies = state.copies.filter((c) => !gone.has(c.book_id));
+  return state;
+}
+
 afterEach(() => {
   el?.remove();
   el = undefined;
@@ -103,6 +111,47 @@ describe('books view', () => {
 
   it('includes books with no copy when owned is all', async () => {
     await mount('/books;owned=all');
+    expect($$('.hkl-tile')).toHaveLength(44);
+  });
+
+  it('says how many books the Owned filter hides, and the link shows them', async () => {
+    await mount();
+    const line = () => $('[data-k="hidden-books"]');
+    expect(line().textContent).toBe('6 books that are not marked as owned are hidden. Show all books');
+    $('[data-k="show-all-books"]').click();
+    expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=all', { replace: true });
+    expect($$('.hkl-tile')).toHaveLength(44);
+    expect(line()).toBeNull();
+    // The Owned value stays in the address, because the user set it.
+    change($('[data-k="f-owned"]'), 'yes');
+    expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=yes', { replace: true });
+    expect(line()).not.toBeNull();
+  });
+
+  it('keeps the other filters in the link, also with an empty list', async () => {
+    const state = noCopies(fixture(), (b) => b.title !== 'Lavinia');
+    const title = state.books.find((b) => !b.owned).title;
+    await mount(`/books;q=${encodeURIComponent(title)}`, { state });
+    expect($$('.hkl-tile')).toHaveLength(0);
+    expect(text()).toContain('No book matches the filters.');
+    expect($('[data-k="hidden-books"]').textContent).toBe('1 book that is not marked as owned is hidden. Show all books');
+    $('[data-k="show-all-books"]').click();
+    expect(host.navigate).toHaveBeenLastCalledWith(`/books;q=${encodeURIComponent(title)};owned=all`, { replace: true });
+    expect($$('.hkl-tile')).toHaveLength(1);
+  });
+
+  it('opens with all books if the library has no owned book', async () => {
+    const state = noCopies(fixture());
+    await mount('/books', { state });
+    expect($$('.hkl-tile')).toHaveLength(44);
+    expect($('[data-k="f-owned"]').value).toBe('all');
+    expect($('[data-k="hidden-books"]')).toBeNull();
+    expect($('[data-k="clear"]')).toBeNull();
+    change($('[data-k="f-owned"]'), 'yes');
+    expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=yes', { replace: true });
+    expect($$('.hkl-tile')).toHaveLength(0);
+    expect($('[data-k="hidden-books"]').textContent).toContain('44 books');
+    $('[data-k="clear"]').click();
     expect($$('.hkl-tile')).toHaveLength(44);
   });
 
@@ -1287,6 +1336,67 @@ describe('import', () => {
     await flush();
     expect(fake.calls('import_csv')[1]).toMatchObject({ dry_run: false });
     expect(host.showToast).toHaveBeenCalledWith('Import complete.');
+    expect($('[data-k="import-no-copy"]')).toBeNull();
+    $('[data-k="import-done"]').click();
+    expect(host.navigate).toHaveBeenLastCalledWith('/books', { replace: true });
+  });
+
+  it('turns off the fields and the file button while the import runs', async () => {
+    const summary = { dry_run: true, counts: { rows: 1, new: 1 }, rows: [], truncated: false };
+    let finish;
+    const reply = (fields) => (fields.dry_run ? summary : new Promise((done, fail) => { finish = { done, fail }; }));
+    const keys = ['im-source', 'im-person', 'im-shelf', 'im-file', 'im-notes', 'im-replace', 'import-change'];
+    const off = () => keys.filter((k) => $(`[data-k="${k}"]`).disabled);
+    await mount('/import', { replies: { import_csv: reply } });
+    expect($('[data-k="import-pick"]').disabled).toBe(false);
+    pick('goodreads_library_export.csv', 'Title\nA\n');
+    // A preview keeps the fields on, because a change starts a new preview.
+    expect($('[data-k="im-source"]').disabled).toBe(false);
+    await flush(10);
+    expect(off()).toEqual([]);
+    const run = async () => {
+      $('[data-k="import-run"]').click();
+      $('[data-k="confirm-ok"]').click();
+      await flush();
+    };
+    await run();
+    expect(off()).toEqual(keys);
+    expect($('[data-k="import-run"]').disabled).toBe(true);
+    finish.fail(new Error('No connection'));
+    await flush();
+    expect(off()).toEqual([]);
+    expect($('[data-k="import-run"]').disabled).toBe(false);
+    await run();
+    finish.done({ ...summary, dry_run: false });
+    await flush();
+    expect(off()).toEqual([]);
+    expect($('[data-k="import-show"]')).not.toBeNull();
+  });
+
+  it('says before and after the import how many books have no copy, and shows the books', async () => {
+    const summary = { dry_run: true, counts: { rows: 3, new: 3, no_copy: 2 }, rows: [], truncated: false };
+    await mount('/import', { replies: { import_csv: summary } });
+    pick('goodreads_library_export.csv', 'Title\nA\nB\nC\n');
+    await flush(10);
+    const line = () => $('[data-k="import-no-copy"]').textContent;
+    expect(line()).toBe('2 books get no copy, because the file does not mark them as owned.');
+    expect($('[data-k="import-show"]')).toBeNull();
+    $('[data-k="import-run"]').click();
+    $('[data-k="confirm-ok"]').click();
+    await flush();
+    expect(line()).toBe('2 books are not marked as owned. Select Show books to see them.');
+    expect($('[data-k="import-cancel"]')).toBeNull();
+    // A changed option starts a new preview, which is not a result.
+    change($('[data-k="im-replace"]'), true);
+    await flush(10);
+    expect(line()).toContain('get no copy');
+    expect($('[data-k="import-show"]')).toBeNull();
+    $('[data-k="import-run"]').click();
+    $('[data-k="confirm-ok"]').click();
+    await flush();
+    $('[data-k="import-show"]').click();
+    expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=all;sort=added', { replace: true });
+    expect($('#hkl-import-title')).toBeNull();
   });
 });
 

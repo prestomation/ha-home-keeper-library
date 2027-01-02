@@ -541,6 +541,7 @@ COUNT_KEYS = (
     "existing",
     "new",
     "title_match",
+    "no_copy",
 )
 
 
@@ -578,7 +579,8 @@ def apply_import(
     ``title``, ``authors``, ``isbn``, ``book_id`` and ``action`` (``new``,
     ``existing``, ``title_match`` or ``error``). An error result also has
     ``error`` (a translation key) and ``placeholders``. ``lookup_ids`` are the
-    new books that need details from Open Library.
+    new books that need details from Open Library. ``no_copy`` counts the books of
+    the file that have no copy after the import.
     """
     new = clone(state)
     index = _Index(new["books"])
@@ -652,6 +654,8 @@ def apply_import(
             result["placeholders"] = err.placeholders
             counts["errors"] += 1
         results.append(result)
+    imported = {r["book_id"] for r in results if r["book_id"]}
+    counts["no_copy"] = len(imported - owned_books)
     if not reading:
         new["reading"].pop(person_id, None)
     return new, counts, results, lookup_ids
