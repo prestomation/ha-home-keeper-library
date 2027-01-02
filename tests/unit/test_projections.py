@@ -263,11 +263,6 @@ def test_stats() -> None:
     assert pr.books_read_in_year(state, "alice", 2026) == (1, 600)
     assert pr.books_read_in_year(state, "alice", 2025) == (1, 0)
     assert pr.books_read_in_year(state, "nobody", 2026) == (0, 0)
-    # The person wants to read the book again.
-    state["reading"]["alice"]["dune"].update(status="want", read_count=1)
-    assert pr.books_read_in_year(state, "alice", 2026) == (1, 600)
-    state["reading"]["alice"]["dune"]["read_count"] = 0
-    assert pr.books_read_in_year(state, "alice", 2026) == (0, 0)
     state["reading"]["bob"]["emma"] = {
         **m.empty_reading(now="2026-10-06"),
         "status": "reading",

@@ -1177,6 +1177,9 @@
     "due_before_start": {
       "message": "La date d'échéance est avant la date de début."
     },
+    "returned_before_start": {
+      "message": "La date de retour est avant la date de début."
+    },
     "already_on_wishlist": {
       "message": "Le livre est déjà sur une liste des souhaits."
     },

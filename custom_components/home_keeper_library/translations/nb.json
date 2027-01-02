@@ -1177,6 +1177,9 @@
     "due_before_start": {
       "message": "Forfallsdatoen er før startdatoen."
     },
+    "returned_before_start": {
+      "message": "Returdatoen er før startdatoen."
+    },
     "already_on_wishlist": {
       "message": "Boken er allerede på en ønskeliste."
     },

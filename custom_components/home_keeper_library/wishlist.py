@@ -25,7 +25,8 @@ The rules follow the shopping sync of Home Keeper (``shopping.py``):
 * If a bound item is gone from the list, ``buy`` turns off. The sync does not
   add the item again against the choice of the person who deleted it.
 * An item that its book does not want is a row in ``todo_orphans``. The row stays
-  there until the item is off the list.
+  there until the item is off the list. If no read found the item yet, the row has the
+  text of the item until a read does.
 
 The caller makes the calls of a plan, keeps only the steps that worked, and
 writes the plan into the document with :func:`apply_plan`.
@@ -35,6 +36,8 @@ This module imports no Home Assistant code.
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Container
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -96,11 +99,24 @@ class UnbindOp:
 
 
 @dataclass(frozen=True)
-class DropOrphanOp:
-    """Forget an orphan row, because its item is gone or completed."""
+class FindOrphanOp:
+    """Record the uid of the item of an orphan row that has only its text."""
 
     entity_id: str
+    summary: str
     uid: str
+
+
+@dataclass(frozen=True)
+class DropOrphanOp:
+    """Forget an orphan row, because its item is gone or completed.
+
+    A row that no read found has its text in place of a uid.
+    """
+
+    entity_id: str
+    uid: str | None
+    summary: str | None = None
 
 
 @dataclass
@@ -112,6 +128,7 @@ class SyncPlan:
     removes: list[RemoveOp] = field(default_factory=list)
     bought: list[BoughtOp] = field(default_factory=list)
     unbinds: list[UnbindOp] = field(default_factory=list)
+    find_orphans: list[FindOrphanOp] = field(default_factory=list)
     drop_orphans: list[DropOrphanOp] = field(default_factory=list)
     #: The items that were not on their list, with the time of the first such read.
     #: It is no step. The caller gives it to the next plan.
@@ -126,8 +143,22 @@ class SyncPlan:
             or self.removes
             or self.bought
             or self.unbinds
+            or self.find_orphans
             or self.drop_orphans
         )
+
+    def calls(self, usable: Container[str]) -> list[RemoveOp | AddOp]:
+        """The steps that are a call to a list, in the order to make them.
+
+        *usable* has the lists that can get an item. A person can have another one
+        from before, when the library accepted each list.
+        """
+        return [*self.removes, *(op for op in self.adds if op.entity_id in usable)]
+
+    def keep(self, done: Container[RemoveOp | AddOp]) -> None:
+        """Keep only the calls that worked. The next pass tries the other ones again."""
+        self.removes = [op for op in self.removes if op in done]
+        self.adds = [op for op in self.adds if op in done]
 
 
 def is_wishlist_platform(platform: str | None) -> bool:
@@ -239,7 +270,8 @@ def plan_sync(
                 # The person has another list now, and this one can be gone for good.
                 plan.unbinds.append(UnbindOp(book_id, uid))
             continue
-        summary = book_summary(book, template)
+        # The title of the book can change before a read finds the added item.
+        summary = entry.get("todo_summary") or book_summary(book, template)
         # A book with no item takes an orphan back. An added item is not an orphan.
         claimed = held | orphans if linked else held
         if not uid and (found := _find_summary(items, summary, entity_id, claimed)):
@@ -258,10 +290,23 @@ def plan_sync(
         elif is_gone(entity_id, uid or book_id):
             plan.unbinds.append(UnbindOp(book_id, buy_off=True))
 
-    for orphan in state.get("todo_orphans", []):
+    unseen = Counter(
+        (o["entity_id"], o["summary"]) for o in state["todo_orphans"] if not o["uid"]
+    )
+    for orphan in state["todo_orphans"]:
         entity_id, uid = orphan["entity_id"], orphan["uid"]
         items = lists.get(entity_id)
         if items is None or (entity_id, uid) in held:
+            continue
+        if not uid:
+            summary = orphan["summary"]
+            found = _find_summary(items, summary, entity_id, held | orphans)
+            if found:
+                orphans.add((entity_id, found))
+                plan.find_orphans.append(FindOrphanOp(entity_id, summary, found))
+            # The time starts again when the number of these rows changes.
+            elif is_gone(entity_id, f"{unseen[(entity_id, summary)]} {summary}"):
+                plan.drop_orphans.append(DropOrphanOp(entity_id, None, summary))
             continue
         item = _find(items, uid)
         if item is not None and _is_open(item):
@@ -272,12 +317,19 @@ def plan_sync(
 
 
 def orphan_item(state: dict[str, Any], entry: dict[str, Any] | None) -> None:
-    """Add the to-do item of a wishlist entry to the orphans of *state*."""
-    if not entry or not entry.get("todo_uid") or not entry.get("todo_entity"):
+    """Add the to-do item of a wishlist entry to the orphans of *state*.
+
+    An item that no read found yet has no uid. Its row then has the text of the item,
+    and 2 books can have the same text.
+    """
+    if not entry or not entry.get("todo_entity"):
         return
-    row = {"entity_id": entry["todo_entity"], "uid": entry["todo_uid"]}
-    if row not in state["todo_orphans"]:
-        state["todo_orphans"].append(row)
+    row = {"entity_id": entry["todo_entity"], "uid": entry.get("todo_uid")}
+    if row["uid"]:
+        if row not in state["todo_orphans"]:
+            state["todo_orphans"].append(row)
+    elif entry.get("todo_summary"):
+        state["todo_orphans"].append({**row, "summary": entry["todo_summary"]})
 
 
 def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
@@ -295,15 +347,20 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
         return (state["books"].get(book_id) or {}).get("wishlist") or {}
 
     for add in plan.adds:
+        link = {"todo_entity": add.entity_id, "todo_summary": add.summary}
         if entry := entry_of(add.book_id):
-            entry.update(todo_entity=add.entity_id, todo_uid=None)
+            entry.update(link, todo_uid=None)
+        else:
+            orphan_item(state, link)
     for bind in plan.binds:
         if entry := entry_of(bind.book_id):
             entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
+            entry.pop("todo_summary", None)
             dropped.add((bind.entity_id, bind.uid))
     for bought in plan.bought:
         if entry := entry_of(bought.book_id):
-            entry.update(bought=True, buy=False, todo_entity=None, todo_uid=None)
+            entry.update(bought=True, buy=False)
+            _unlink(entry)
             changed.append(bought.book_id)
     for unbind in plan.unbinds:
         entry = entry_of(unbind.book_id)
@@ -314,17 +371,44 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
                 entry["buy"] = False
                 changed.append(unbind.book_id)
         else:
-            uid = unbind.uid or entry.get("todo_uid")
-            orphan_item(state, {**entry, "todo_uid": uid})
-        entry.update(todo_entity=None, todo_uid=None)
+            orphan_item(state, {**entry, "todo_uid": unbind.uid})
+        _unlink(entry)
+    for find in plan.find_orphans:
+        row = _unseen_row(state, find.entity_id, find.summary)
+        if row is not None:
+            del row["summary"]
+            row["uid"] = find.uid
     dropped |= {(op.entity_id, op.uid) for op in plan.removes}
-    dropped |= {(op.entity_id, op.uid) for op in plan.drop_orphans}
+    for drop in plan.drop_orphans:
+        if drop.uid:
+            dropped.add((drop.entity_id, drop.uid))
+        elif row := _unseen_row(state, drop.entity_id, drop.summary):
+            state["todo_orphans"].remove(row)
     state["todo_orphans"] = [
         row
         for row in state["todo_orphans"]
         if (row["entity_id"], row["uid"]) not in dropped
     ]
     return changed
+
+
+def _unlink(entry: dict[str, Any]) -> None:
+    entry.update(todo_entity=None, todo_uid=None)
+    entry.pop("todo_summary", None)
+
+
+def _unseen_row(
+    state: dict[str, Any], entity_id: str, summary: str | None
+) -> dict[str, Any] | None:
+    """An orphan row with no uid and with this text."""
+    row: dict[str, Any]
+    for row in state["todo_orphans"]:
+        if not row["uid"] and (row["entity_id"], row["summary"]) == (
+            entity_id,
+            summary,
+        ):
+            return row
+    return None
 
 
 def rename_list(state: dict[str, Any], old: str, new: str) -> tuple[bool, list[str]]:
@@ -358,6 +442,7 @@ __all__ = [
     "BindOp",
     "BoughtOp",
     "DropOrphanOp",
+    "FindOrphanOp",
     "RemoveOp",
     "SyncPlan",
     "UnbindOp",

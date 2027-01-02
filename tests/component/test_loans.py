@@ -382,3 +382,113 @@ async def test_home_keeper_that_lists_no_new_task_gets_2_at_most(
     await store.add_loan({**data, "book_id": copy["book_id"]})
     await hass.async_block_till_done(wait_background_tasks=True)
     assert len(_calls(hass, "add_task")) == 2
+
+
+async def _change_once(hass, sync, monkeypatch, service: str, change) -> None:
+    """Make *change* before the first call of a Home Keeper service by the sync."""
+    real = sync._hk
+    left = [change]
+
+    async def slow(name, payload, *, response=False):
+        if name == service and left:
+            await left.pop()()
+        return await real(name, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", slow)
+
+
+async def test_a_new_due_date_while_the_library_deletes_the_task(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """Our own delete is not the choice of a user, also if the event comes late."""
+    loan = await _lend(call)
+    store = setup_entry.runtime_data.store
+
+    async def set_due() -> None:
+        await store.update_loan(loan["id"], {"due": _due(50)})
+
+    sync = setup_entry.runtime_data.loan_sync
+    await _change_once(hass, sync, monkeypatch, "delete_task", set_due)
+    await call("update_loan", {"loan_id": loan["id"], "due": None})
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert stored["add_task"] is True
+    assert _fake(hass)["tasks"][stored["hk_task_id"]]["due"] == _due(50)
+
+
+async def test_a_loan_that_ends_during_a_pass_gets_no_task(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    store = setup_entry.runtime_data.store
+    sync = setup_entry.runtime_data.loan_sync
+    sync.enabled = False
+    loans = {loan["id"]: loan for loan in [await _lend(call), await _lend(call)]}
+    first, second = sorted(loans)
+
+    async def end() -> None:
+        await store.return_loan(second)
+
+    await _change_once(hass, sync, monkeypatch, "add_task", end)
+    sync.enabled = True
+    await sync.async_reconcile()
+    sources = [add["source"] for add in _calls(hass, "add_task")]
+    assert sources == [{"home_keeper_library": {"loan_id": first}}]
+
+
+async def test_an_error_of_home_keeper_gives_a_new_try(
+    hass, setup_entry, call, freezer, monkeypatch
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    sync = setup_entry.runtime_data.loan_sync
+
+    async def refuse() -> None:
+        raise HomeAssistantError("Home Keeper is busy")
+
+    with monkeypatch.context() as patch:
+        real = type(hass.services).async_call
+
+        async def busy(self, domain, service, *args, **kwargs):
+            if service == "add_task":
+                await refuse()
+            return await real(self, domain, service, *args, **kwargs)
+
+        patch.setattr(type(hass.services), "async_call", busy)
+        loan = await _lend(call)
+        await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"] is None
+    freezer.tick(timedelta(seconds=59))
+    async_fire_time_changed(hass)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"] is None
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"]
+    assert sync._retry is None
+
+
+async def test_the_task_of_the_entry_before_goes_with_its_loan(
+    hass, setup_entry, call
+) -> None:
+    """The user removed and added the library. The task has the id of the old entry."""
+    loan = await _lend(call)
+    tasks = _fake(hass)["tasks"]
+    tasks[loan["hk_task_id"]]["managed_by"] = {"config_entry_id": "e0"}
+    await call("delete_loan", {"loan_id": loan["id"]})
+    await _settle(hass)
+    assert tasks == {}
+
+
+async def test_a_loan_cannot_end_before_it_starts(hass, setup_entry, call) -> None:
+    import pytest
+    from homeassistant.exceptions import ServiceValidationError
+
+    loan = await _lend(call)
+    with pytest.raises(ServiceValidationError) as err:
+        await call("return_loan", {"loan_id": loan["id"], "returned": _due(-1)})
+    assert err.value.translation_key == "returned_before_start"
+    await call("return_loan", {"loan_id": loan["id"]})
+    with pytest.raises(ServiceValidationError) as err:
+        await call("update_loan", {"loan_id": loan["id"], "started": _due(1)})
+    assert err.value.translation_key == "returned_before_start"

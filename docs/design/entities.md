@@ -62,14 +62,11 @@ person does not share the reading ([people-privilege](people-privilege.md#entiti
 | `books` | Books with 1 copy or more | |
 | `loans_out` | Open loans that lend a copy out | |
 | `loans_overdue` | Open loans past their due date | |
-| `books_read_this_year` | Books that the person finished this year, also if the person wants to read them again | `goal`, `pages`, `year` |
+| `books_read_this_year` | Books that the person finished this year | `goal`, `pages`, `year` |
 | `reading_now` | Books with status `reading` | `books`: at most 10 titles |
 
 The counts come from the pure functions of `projections.py`. The hourly overdue check
 also updates the listeners, so the date-based states change at midnight within 1 hour.
-`frontend/src/utils.ts` has the same count for the card. A change from `read` to another
-status on the day of `finished` is a correction: `models.apply_reading` clears `finished`
-and takes 1 from `read_count`.
 
 ### To read list
 

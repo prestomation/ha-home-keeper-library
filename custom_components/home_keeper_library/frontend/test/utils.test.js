@@ -789,14 +789,6 @@ describe('cardModel and pickRandom', () => {
     });
   });
 
-  it('counts a book of this year that the person wants to read again', () => {
-    const goal = (fields) =>
-      u.cardModel(lib({ people: {}, books: { a: book('a', { pages: 100, reading: { me: row('want', fields) } }) } }), 'me', now).goal;
-    expect(goal({ finished: '2026-02-01', read_count: 1 })).toMatchObject({ done: 1, pages: 100 });
-    expect(goal({ finished: '2026-02-01', read_count: 0 }).done).toBe(0);
-    expect(goal({ finished: '2025-02-01', read_count: 1 }).done).toBe(0);
-  });
-
   it('collects reading, want, the goal and household activity', () => {
     const m = u.cardModel(l, 'me', now);
     expect(m.reading.map((r) => r.book.id)).toEqual(['e', 'd']);

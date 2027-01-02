@@ -1,16 +1,19 @@
 """A model test of the wishlist sync: the real planner against simple to-do lists.
 
 The lists load late, lose their items for some minutes, refuse calls, do not answer,
-get another entity id and go away. Hypothesis mixes these with the steps of a user.
+get another entity id and go away. Hypothesis mixes these with the steps of a user,
+also during a pass.
 ``_sync`` does the work of ``wishlist_sync.py``.
 """
 
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 import ex.models as m
+import ex.passes as p
 import ex.wishlist as w
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -69,46 +72,53 @@ class Wishlist(RuleBasedStateMachine):
         self.selected: dict[str, str | None] = {"ann": "todo.l0", "ben": "todo.l1"}
         # ``buy`` and ``bought`` of each book on a wishlist, as a user set them.
         self.expected: dict[str, tuple[bool, bool]] = {}
+        self.passes = p.Passes()
+        # A user makes this change after so many calls of the sync.
+        self.during: Callable[[], None] | None = None
+        self.during_in = 0
 
     # ── The sync of ``wishlist_sync.py`` ─────────────────────────────────────
 
+    def _wait_for_an_answer(self) -> None:
+        """A user can change something while a call runs."""
+        if self.during is not None and self.during_in == 0:
+            change, self.during = self.during, None
+            change()
+            self.passes.request()
+        self.during_in -= 1
+
     def _sync(self) -> None:
-        for _ in range(3):
-            names = w.lists_to_read(self.state)
+        self.passes.start_run()
+        step = p.Next.PASS
+        while step is p.Next.PASS:
+            self.passes.begin()
             lists = {
                 name: self.lists[name].read() if name in self.lists else None
-                for name in names
+                for name in w.lists_to_read(self.state)
             }
+            self._wait_for_an_answer()
             plan = w.plan_sync(self.state, lists, now=self.now, absent=self.absent)
             self.absent = plan.absent
-            plan.removes = [
-                op
-                for op in plan.removes
-                if self._call(op.entity_id, lambda todo, op=op: self._remove(todo, op))
-            ]
-            plan.adds = [
-                op
-                for op in plan.adds
-                if self._call(op.entity_id, lambda todo, op=op: self._add(todo, op))
-            ]
+            plan.keep([op for op in plan.calls(self.lists) if self._call(op)])
             w.apply_plan(self.state, plan)
-            if plan.empty:
-                break
+            step = self.passes.end(p.PassResult(changed=not plan.empty))
+        assert step is p.Next.NOTHING
         self._check()
 
-    def _call(self, entity_id: str, work: Any) -> bool:
-        todo = self.lists.get(entity_id)
+    def _call(self, op: w.RemoveOp | w.AddOp) -> bool:
+        self._wait_for_an_answer()
+        todo = self.lists.get(op.entity_id)
         if todo is None or todo.silent or todo.refuses:
             return False
-        work(todo)
+        if isinstance(op, w.RemoveOp):
+            todo.items = [item for item in todo.items if item["uid"] != op.uid]
+        else:
+            self._add(todo, op)
         return True
 
     def _add(self, todo: TodoList, op: w.AddOp) -> None:
         item = {"uid": self._new_id("u"), "summary": op.summary}
         todo.items.append({**item, "status": "needs_action"})
-
-    def _remove(self, todo: TodoList, op: w.RemoveOp) -> None:
-        todo.items = [item for item in todo.items if item["uid"] != op.uid]
 
     def _new_id(self, kind: str) -> str:
         self.ids += 1
@@ -138,28 +148,25 @@ class Wishlist(RuleBasedStateMachine):
             self.now += w.ABSENT_SECONDS
             self._sync()
 
-    def _sees(self, book_id: str) -> bool:
-        """Whether the sync knows the item of a book.
-
-        ``todo.add_item`` gives no uid. Nobody can remove an item that no read found.
-        """
-        entry = self.state["books"][book_id]["wishlist"]
-        return not entry or not entry["todo_entity"] or bool(entry["todo_uid"])
-
     # ── The steps of a user ──────────────────────────────────────────────────
 
-    @initialize(people=st.lists(PEOPLE, min_size=3, max_size=3), late=st.booleans())
-    def start_with_books_to_buy(self, people: list[str], late: bool) -> None:
+    @initialize(
+        people=st.lists(st.none() | PEOPLE, min_size=3, max_size=3), late=st.booleans()
+    )
+    def start_with_books_to_buy(self, people: list[str | None], late: bool) -> None:
         for todo in self.lists.values():
             todo.empty = late
         for book_id, person_id in zip(TITLES, people, strict=True):
-            self.wish(book_id, person_id, True)
+            if person_id:
+                self.wish(book_id, person_id, True, False)
 
-    @rule(book_id=BOOKS, person_id=PEOPLE, buy=st.booleans())
-    def wish(self, book_id: str, person_id: str, buy: bool) -> None:
+    @rule(book_id=BOOKS, person_id=PEOPLE, buy=st.booleans(), lists_work=st.booleans())
+    def wish(self, book_id: str, person_id: str, buy: bool, lists_work: bool) -> None:
+        """With *lists_work*, the next read is the first one after a problem."""
+        if lists_work:
+            for todo in self.lists.values():
+                todo.heal()
         book = self.state["books"][book_id]
-        if not self._sees(book_id):
-            return
         if book["wishlist"] is None:
             book["wishlist"] = m.build_wishlist(person_id, buy=buy, now=NOW)
             self.expected[book_id] = (buy, False)
@@ -170,21 +177,64 @@ class Wishlist(RuleBasedStateMachine):
 
     @rule(book_id=BOOKS, refused=st.booleans())
     def leave_the_wishlist(self, book_id: str, refused: bool) -> None:
-        if not self._sees(book_id):
-            return
         book = self.state["books"][book_id]
         name = (book["wishlist"] or {}).get("todo_entity")
         if refused and name in self.lists:
             self.lists[name].refuses = True
+        self._leave(book_id)
+        self._sync()
+
+    def _leave(self, book_id: str) -> None:
+        book = self.state["books"][book_id]
         w.orphan_item(self.state, book["wishlist"])
         book["wishlist"] = None
         self.expected.pop(book_id, None)
-        self._sync()
+
+    @rule(
+        book_id=BOOKS,
+        person_id=PEOPLE,
+        calls=st.integers(0, 3),
+        change=st.sampled_from(["buy", "leave"]),
+    )
+    def wish_and_change_it_during_the_sync(
+        self, book_id: str, person_id: str, calls: int, change: str
+    ) -> None:
+        def during() -> None:
+            if change == "leave":
+                self._leave(book_id)
+            else:
+                self.state["books"][book_id]["wishlist"]["buy"] = False
+                self.expected[book_id] = (False, self.expected[book_id][1])
+
+        self.during, self.during_in = during, calls
+        self.wish(book_id, person_id, True, False)
+        self.during = None
+
+    @rule(
+        person_id=PEOPLE,
+        books=st.permutations(["b1", "b2"]),
+        seen=st.booleans(),
+        leaves=st.booleans(),
+        works=st.booleans(),
+    )
+    def wish_2_books_with_the_same_text(
+        self, person_id: str, books: list[str], seen: bool, leaves: bool, works: bool
+    ) -> None:
+        """The list hides its items at the time of the second wish, or before it."""
+        first, second = books
+        self.leave_the_wishlist(first, False)
+        self.leave_the_wishlist(second, False)
+        self._wait()
+        todo = self.lists.get(self.selected[person_id] or "") or TodoList()
+        todo.empty = not seen
+        self.wish(first, person_id, True, False)
+        todo.empty = True
+        if leaves:
+            self.leave_the_wishlist(first, False)
+        self.wish(second, person_id, True, works)
 
     @rule(person_id=PEOPLE, index=PICK, none=st.booleans())
     def select_a_list(self, person_id: str, index: int, none: bool) -> None:
-        if not all(self._sees(book_id) for book_id in TITLES):
-            return
         names = sorted(self.lists)
         name = None if none or not names else names[index % len(names)]
         self.state["people"][person_id]["wishlist_todo"] = name
@@ -250,7 +300,7 @@ class Wishlist(RuleBasedStateMachine):
         todo = self.lists[name]
         before = list(todo.items)
         todo.empty = True
-        self.wish(book_id, person_id, True)
+        self.wish(book_id, person_id, True, False)
         todo.items = before
         todo.empty = False
         self._sync()
@@ -354,5 +404,5 @@ class Wishlist(RuleBasedStateMachine):
 
 TestWishlist = Wishlist.TestCase
 TestWishlist.settings = settings(
-    max_examples=400, stateful_step_count=25, deadline=None
+    max_examples=600, stateful_step_count=25, deadline=None
 )

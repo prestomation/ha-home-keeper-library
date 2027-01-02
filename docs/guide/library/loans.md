@@ -30,7 +30,8 @@ the person. To add many borrowed books, select **Scan borrowed books**
 ## Return a loan
 
 Select **Return** on the loan. The loan moves to **Returned** with the date of today. If the
-loan starts after today, the return date is the start date.
+loan starts after today, the return date is the start date. A return date before the start
+date gives an error.
 
 ## Home Keeper tasks
 

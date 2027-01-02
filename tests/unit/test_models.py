@@ -55,6 +55,10 @@ def test_normalize_state_fills_and_filters() -> None:
     assert state["rooms"] == {}
     assert state["todo_orphans"] == [{"entity_id": "todo.a", "uid": "1"}]
     assert m.normalize_state({"todo_orphans": "x"})["todo_orphans"] == []
+    unseen = {"entity_id": "todo.a", "uid": None, "summary": "Dune"}
+    bad = [{**unseen, "summary": None}, {"entity_id": "todo.a", "summary": "Dune"}]
+    rows = m.normalize_state({"todo_orphans": [unseen, *bad]})["todo_orphans"]
+    assert rows == [unseen]
 
 
 @pytest.mark.parametrize(
@@ -767,35 +771,6 @@ def test_apply_reading_reading_sets_started() -> None:
     assert dnf["started"] == "2026-01-01" and dnf["finished"] is None
 
 
-@pytest.mark.parametrize("status", ["want", "reading", "dnf"])
-def test_apply_reading_corrects_a_wrong_read(status: str) -> None:
-    """On the same day it is a mistake. Later, the person reads the book again."""
-    before = {**m.empty_reading(now=NOW), "status": "reading", "started": "2026-01-01"}
-    row, _ = m.apply_reading(before, {"status": "read"}, now=NOW, today=TODAY)
-    undone, changed = m.apply_reading(row, {"status": status}, now="t2", today=TODAY)
-    assert (undone["finished"], undone["read_count"]) == (None, 0)
-    assert undone["started"] == "2026-01-01" and not m.was_read(undone)
-    assert changed == ["status", "finished", "read_count"]
-    sent = {"status": status, "finished": "2026-02-02", "read_count": 3}
-    explicit, _ = m.apply_reading(row, sent, now="t2", today=TODAY)
-    assert (explicit["finished"], explicit["read_count"]) == ("2026-02-02", 3)
-    later, _ = m.apply_reading(row, {"status": status}, now="t2", today="2027-01-01")
-    assert (later["finished"], later["read_count"]) == (TODAY, 1)
-    assert later["started"] == ("2027-01-01" if status == "reading" else "2026-01-01")
-    assert m.was_read(later)
-    zero, _ = m.apply_reading(
-        {**row, "read_count": 0}, {"status": status}, now="t2", today=TODAY
-    )
-    assert zero["read_count"] == 0
-
-
-def test_was_read() -> None:
-    row = m.empty_reading(now=NOW)
-    assert not m.was_read(row) and not m.was_read({**row, "read_count": None})
-    assert m.was_read({**row, "status": "read"})
-    assert m.was_read({**row, "read_count": 1})
-
-
 def test_apply_reading_fields_and_errors() -> None:
     _row, changed = m.apply_reading(
         None,
@@ -855,6 +830,17 @@ def test_update_loan() -> None:
     assert cleared["due"] is None and changed == ["due"]
 
 
+def test_update_loan_checks_the_return_date() -> None:
+    loan = {**_loan(started="2026-10-01"), "returned": "2026-10-05"}
+    updated, _ = m.update_loan(loan, {"started": "2026-10-05"})
+    assert updated["started"] == "2026-10-05"
+    late = _err(m.update_loan, loan, {"started": "2026-10-06"})
+    assert late.key == "returned_before_start"
+    # An older version could store such a loan.
+    old = {**loan, "returned": "2026-09-01"}
+    assert m.update_loan(old, {"note": "x"})[1] == ["note"]
+
+
 def test_return_loan() -> None:
     data = {"direction": "out", "copy_id": "c", "book_id": "b", "party": "Al"}
     loan = m.build_loan({**data, "started": "2026-10-05"}, today="2026-10-01")
@@ -864,6 +850,10 @@ def test_return_loan() -> None:
     assert m.return_loan(loan, None, today="2026-10-01")["returned"] == "2026-10-05"
     given_date = m.return_loan(loan, "2026-10-07", today="2026-10-09")
     assert given_date == {**loan, "returned": "2026-10-07"}
+    same_day = m.return_loan(loan, "2026-10-05", today="2026-10-09")
+    assert same_day["returned"] == "2026-10-05"
+    early = _err(m.return_loan, loan, "2026-10-04", today="2026-10-09")
+    assert early.key == "returned_before_start"
     assert loan == before
 
 

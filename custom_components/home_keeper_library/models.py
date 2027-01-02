@@ -5,7 +5,7 @@ The store holds one JSON document with these sections, each a map by id::
     rooms, bookcases, shelves, books, copies, loans
     reading:  {person_id: {book_id: row}}
     people:   {person_id: settings}
-    todo_orphans: [{entity_id, uid}]
+    todo_orphans: [{entity_id, uid}], or {entity_id, uid: None, summary}
 
 A record is a plain dict. The functions here check caller input and return new
 dicts. They never change their arguments, and they never read a clock: the caller
@@ -178,7 +178,10 @@ def normalize_state(raw: Any) -> dict[str, Any]:
             for entry in orphans
             if isinstance(entry, dict)
             and isinstance(entry.get("entity_id"), str)
-            and isinstance(entry.get("uid"), str)
+            and (
+                isinstance(entry.get("uid"), str)
+                or ("uid" in entry and isinstance(entry.get("summary"), str))
+            )
         ]
     return state
 
@@ -932,11 +935,6 @@ def reading_field(field: str, value: Any) -> Any:
     raise LibraryError("invalid_field", field=field)
 
 
-def was_read(row: dict[str, Any]) -> bool:
-    """Whether the person read the book 1 time or more, whatever the status is now."""
-    return row.get("status") == "read" or int(row.get("read_count") or 0) > 0
-
-
 def apply_reading(
     row: dict[str, Any] | None, data: dict[str, Any], *, now: str, today: str
 ) -> tuple[dict[str, Any], list[str]]:
@@ -945,9 +943,6 @@ def apply_reading(
     When the status becomes ``read``, ``finished`` is today and ``read_count``
     goes up by 1, unless the call sends those fields. When the status becomes
     ``reading``, ``started`` is today unless the call sends it.
-
-    A change from ``read`` to another status on the day of ``finished`` corrects a
-    mistake, so it takes that reading away again and keeps ``started``.
     """
     base = dict(row) if row else empty_reading(now=now)
     previous = row.get("status") if row else None
@@ -957,19 +952,13 @@ def apply_reading(
             updated[field] = reading_field(field, data[field])
     status = updated["status"]
     if status != previous:
-        undo = previous == "read" and base.get("finished") == today
-        if undo:
-            if "finished" not in data:
-                updated["finished"] = None
-            if "read_count" not in data:
-                updated["read_count"] = max(int(base.get("read_count") or 0) - 1, 0)
         if status == "read":
             if "finished" not in data:
                 updated["finished"] = today
             if "read_count" not in data:
                 updated["read_count"] = int(base.get("read_count") or 0) + 1
         elif status == "reading" and "started" not in data:
-            updated["started"] = (undo and base.get("started")) or today
+            updated["started"] = today
     changed = [
         field for field in READING_FIELDS if updated.get(field) != base.get(field)
     ]
@@ -1042,6 +1031,9 @@ def update_loan(
             changed.append(field)
     if updated.get("due") is not None and updated["due"] < updated["started"]:
         raise LibraryError("due_before_start")
+    # An older version could store such a date. A change of the note must still work.
+    if "started" in changed and not is_open(updated):
+        _check_return(updated["returned"], updated["started"])
     if "due" in changed:
         updated["overdue_fired"] = False
     return updated, changed
@@ -1053,7 +1045,13 @@ def return_loan(loan: dict[str, Any], returned: Any, *, today: str) -> dict[str,
     Without a date, a loan ends today, or at its start if that is later.
     """
     when = iso_date(returned, "returned") or max(today, loan["started"])
+    _check_return(when, loan["started"])
     return {**loan, "returned": when}
+
+
+def _check_return(returned: str, started: str) -> None:
+    if returned < started:
+        raise LibraryError("returned_before_start")
 
 
 def is_open(loan: dict[str, Any]) -> bool:
@@ -1254,5 +1252,4 @@ __all__ = [
     "update_copy",
     "update_loan",
     "update_location",
-    "was_read",
 ]

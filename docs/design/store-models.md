@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/store.py
   - custom_components/home_keeper_library/models.py
 related: [architecture, events-api, people-privilege, csv-import-export]
-source_hash: 25c2b219ec84
+source_hash: c209c43a6891
 ---
 
 # Store and models
@@ -46,7 +46,7 @@ only code that changes the document.
 | `reading` | `{person_id: {book_id: row}}` | `models.READING_FIELDS` and `updated_at` |
 | `loans` | `{id: loan}` | `direction`, `book_id`, `copy_id`, `party`, dates, `hk_task_id` |
 | `people` | `{person_id: settings}` | `models.PERSON_FIELDS` |
-| `todo_orphans` | `[{entity_id, uid}]` | To-do items that the wishlist sync must remove |
+| `todo_orphans` | `[{entity_id, uid}]` | To-do items that the wishlist sync must remove. A row with `uid` null has `summary` |
 
 `models.normalize_state` runs on every load and in the storage migration hook. It gives
 each section its type, so a section that a later version adds needs no migration. It also

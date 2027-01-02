@@ -263,3 +263,36 @@ async def test_a_rename_waits_for_a_pass(hass, setup_entry, emma, todo_list) -> 
         assert emma()["todo_entity"] == todo_list
     await _settle(hass)
     assert emma()["todo_entity"] == "todo.to_buy"
+
+
+@pytest.mark.parametrize("step", ["buy_off", "remove", "other_list"])
+async def test_an_item_that_shows_late_goes_away_if_nobody_wants_it(
+    hass, setup_entry, call, todo_list, second_list, monkeypatch, step
+) -> None:
+    """The book changes before the list shows its new item."""
+    entity = _list(hass, todo_list)
+    late = []
+
+    async def add(item: TodoItem) -> None:
+        new = TodoItem(summary=item.summary, uid="u1", status=item.status)
+        late.append(new)
+
+    monkeypatch.setattr(entity, "async_create_todo_item", add)
+    await call("set_person_settings", {"person_id": BOB, "wishlist_todo": todo_list})
+    book = (await call("add_book", {"title": "Emma", "lookup": False}))["book"]
+    data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+    await call("add_to_wishlist", data)
+    await _settle(hass)
+    assert len(late) == 1
+    if step == "buy_off":
+        await call("update_wishlist", {"book_id": book["id"], "buy": False})
+    elif step == "remove":
+        await call("remove_from_wishlist", {"book_id": book["id"]})
+    else:
+        other = {"person_id": BOB, "wishlist_todo": second_list}
+        await call("set_person_settings", other)
+    await _settle(hass)
+    await _set_items(hass, todo_list, late)
+    assert _open(hass, todo_list) == []
+    assert _open(hass, second_list) == (["Emma"] if step == "other_list" else [])
+    assert setup_entry.runtime_data.store.state["todo_orphans"] == []

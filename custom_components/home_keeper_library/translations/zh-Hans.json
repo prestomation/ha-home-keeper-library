@@ -1177,6 +1177,9 @@
     "due_before_start": {
       "message": "到期日早于开始日期。"
     },
+    "returned_before_start": {
+      "message": "归还日期早于开始日期。"
+    },
     "already_on_wishlist": {
       "message": "该图书已在心愿单中。"
     },

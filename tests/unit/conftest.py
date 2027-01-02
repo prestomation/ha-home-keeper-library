@@ -49,6 +49,7 @@ _PURE_MODULES = (
     "import_export",
     "wishlist",
     "loan_tasks",
+    "passes",
     "card_resource",
     "backend_i18n",
     "api_surface",

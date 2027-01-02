@@ -8,8 +8,8 @@ import pytest
 ENTRY = "e1"
 
 
-def _plan(loans: dict, tasks: list) -> lt.LoanTaskPlan:
-    return lt.plan_reconcile(loans, tasks, ENTRY)
+def _plan(loans: dict, tasks: list, links: dict | None = None) -> lt.LoanTaskPlan:
+    return lt.plan_reconcile(loans, tasks, ENTRY, links or {})
 
 
 def _loan(**fields) -> dict:
@@ -88,7 +88,7 @@ def test_bound_open_loan() -> None:
     assert plan.returns == [lt.ReturnLoanOp("l1")]
     plan = _plan({"l1": _loan(hk_task_id="t1", due=None)}, [_task()])
     assert plan.deletes == [lt.DeleteTaskOp("t1")]
-    assert plan.forgets == [lt.ForgetTaskOp("l1", disable=False)]
+    assert plan.forgets == [], "the delete can fail, so the link stays for now"
     plan = _plan({"l1": _loan(hk_task_id="t1", add_task=False)}, [_task()])
     assert plan.deletes == [lt.DeleteTaskOp("t1")]
 
@@ -162,8 +162,13 @@ def test_an_event_counts_only_for_the_linked_task() -> None:
     event = {"task_id": "t1", "source": _task()["source"]}
     loans = {"l1": _loan(hk_task_id="t1")}
     assert lt.loan_to_return(loans, event) == "l1"
-    assert lt.loan_without_task(loans, event) == "l1"
-    for find in (lt.loan_to_return, lt.loan_without_task):
+    assert lt.loan_without_task(loans, event, {"t2"}) == "l1"
+    assert lt.loan_without_task(loans, event, {"t1"}) is None, "our own delete"
+
+    def not_wanted(loans: dict, event: dict) -> str | None:
+        return lt.loan_without_task(loans, event, set())
+
+    for find in (lt.loan_to_return, not_wanted):
         assert find(loans, {**event, "task_id": "t2"}) is None
         assert find(loans, {**event, "source": {}}) is None
         assert find({}, event) is None
@@ -173,11 +178,43 @@ def test_an_event_counts_only_for_the_linked_task() -> None:
         assert find({"l1": closed}, event) is None
     # The library itself deletes the task of a loan that wants none.
     unwanted = {"l1": _loan(hk_task_id="t1", due=None)}
-    assert lt.loan_without_task(unwanted, event) is None
+    assert not_wanted(unwanted, event) is None
     assert lt.loan_to_return(unwanted, event) == "l1"
 
 
-def test_plan_empty_flag() -> None:
+def test_the_linked_task_of_a_deleted_loan_is_deleted() -> None:
+    """Also if the config entry before this one made it."""
+    old = _task(managed_by={"config_entry_id": "e0"})
+    other = _task("t2", managed_by={"config_entry_id": "e0"})
+    links = lt.task_links({"l1": _loan(hk_task_id="t1"), "l2": _loan()})
+    assert links == {"l1": "t1"}
+    assert _plan({}, [old, other], links).deletes == [lt.DeleteTaskOp("t1")]
+    assert _plan({}, [_task()], links).deletes == [lt.DeleteTaskOp("t1")], "1 time"
+    assert _plan({}, [], links).empty
+    assert _plan({"l1": _loan(hk_task_id="t1")}, [old], links).empty
+
+
+def test_steps_see_a_change_during_the_pass() -> None:
+    plan = lt.LoanTaskPlan(
+        adds=[lt.AddTaskOp("l1"), lt.AddTaskOp("l2"), lt.AddTaskOp("l3")],
+        binds=[lt.BindTaskOp("l4", "t4")],
+        completes=[lt.CompleteTaskOp("t5")],
+        deletes=[lt.DeleteTaskOp("t6")],
+        due_updates=[lt.UpdateDueOp("t7", "2026-11-01")],
+        forgets=[lt.ForgetTaskOp("l8")],
+        returns=[lt.ReturnLoanOp("l9")],
+    )
+    loans = {"l1": _loan(), "l2": _loan(), "l3": _loan()}
+    steps = plan.steps(lambda: loans)
+    assert next(steps) == plan.binds[0]
+    assert next(steps) == lt.AddTaskOp("l1")
+    # The user returns 1 loan and deletes another one while the call runs.
+    loans = {"l1": _loan(), "l2": _loan(returned="2026-10-05")}
+    rest = [*plan.completes, *plan.deletes, *plan.due_updates]
+    assert list(steps) == [*rest, *plan.forgets, *plan.returns]
+
+
+def test_plan_flags() -> None:
     assert lt.LoanTaskPlan().empty
     for field, op in (
         ("adds", lt.AddTaskOp("l")),
@@ -188,4 +225,7 @@ def test_plan_empty_flag() -> None:
         ("forgets", lt.ForgetTaskOp("l")),
         ("returns", lt.ReturnLoanOp("l")),
     ):
-        assert not lt.LoanTaskPlan(**{field: [op]}).empty, field
+        plan = lt.LoanTaskPlan(**{field: [op]})
+        assert not plan.empty, field
+        again = field in ("adds", "binds", "deletes", "returns")
+        assert plan.changes_loans is again, field

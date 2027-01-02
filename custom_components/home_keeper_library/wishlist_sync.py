@@ -30,7 +30,8 @@ from homeassistant.helpers.event import (
 
 from .backend_i18n import resolve_string
 from .pass_runner import PassRunner
-from .wishlist import is_wishlist_platform, lists_to_read, plan_sync
+from .passes import PassResult
+from .wishlist import AddOp, RemoveOp, is_wishlist_platform, lists_to_read, plan_sync
 
 if TYPE_CHECKING:
     from .coordinator import LibraryCoordinator
@@ -133,27 +134,31 @@ class WishlistSync(PassRunner):
             else None
         )
 
-    async def _call(self, service: str, entity_id: str, item: str) -> bool:
+    async def _call(self, op: RemoveOp | AddOp) -> bool:
+        """Make the call of a step. Return whether it worked."""
+        if isinstance(op, RemoveOp):
+            service, item = "remove_item", op.uid
+        else:
+            service, item = "add_item", op.summary
         try:
             await self._hass.services.async_call(
                 TODO_DOMAIN,
                 service,
                 {"item": item},
-                target={"entity_id": entity_id},
+                target={"entity_id": op.entity_id},
                 blocking=True,
             )
         except (HomeAssistantError, ValueError, vol.Invalid) as err:
-            _LOGGER.debug("todo.%s on %s failed: %s", service, entity_id, err)
+            _LOGGER.debug("todo.%s on %s failed: %s", service, op.entity_id, err)
             return False
         return True
 
-    async def _pass(self) -> bool:
-        """Run 1 pass. Return whether it changed the store."""
+    async def _pass(self) -> PassResult:
         state = self._coordinator.store.state
         wanted = lists_to_read(state)
         self._follow(tuple(wanted))
         if not wanted:
-            return False
+            return PassResult()
         lists = {entity_id: await self._read(entity_id) for entity_id in wanted}
         template = resolve_string(self._hass.config.language, "item.summary")
         plan = plan_sync(
@@ -164,23 +169,10 @@ class WishlistSync(PassRunner):
             absent=self._absent,
         )
         self._absent = plan.absent
-        # A person can have a list from before, when the library accepted each list.
         usable = todo_lists(self._hass)
-        plan.adds = [op for op in plan.adds if op.entity_id in usable]
-        # Only the calls that worked go into the document. The next pass tries the
-        # other ones again.
-        plan.removes = [
-            op
-            for op in plan.removes
-            if await self._call("remove_item", op.entity_id, op.uid)
-        ]
-        plan.adds = [
-            op
-            for op in plan.adds
-            if await self._call("add_item", op.entity_id, op.summary)
-        ]
+        plan.keep([op for op in plan.calls(usable) if await self._call(op)])
         await self._coordinator.store.apply_wishlist_plan(plan)
-        return not plan.empty
+        return PassResult(changed=not plan.empty)
 
     @callback
     def _follow(self, entity_ids: tuple[str, ...]) -> None:

@@ -5,8 +5,9 @@ implements:
   - custom_components/home_keeper_library/wishlist.py
   - custom_components/home_keeper_library/wishlist_sync.py
   - custom_components/home_keeper_library/pass_runner.py
+  - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: 5adaf9558421
+source_hash: 6b3513a51187
 ---
 
 # Wishlist and to-do sync
@@ -53,8 +54,8 @@ document, the items of each list, the summary template and the time, and returns
 - an entry that wants an item and has none gets an add step, which sets `todo_entity`;
 - the `add_item` service of the `todo` domain returns no uid, so a later pass binds the
   new item: an open item with the same summary that no other book holds. Until then,
-  `todo_uid` is None, and the sync does not add the item a second time. An item that no read
-  finds is gone, and `buy` turns off;
+  `todo_uid` is None, `todo_summary` has the text of the item, and the sync does not add the
+  item a second time. An item that no read finds is gone, and `buy` turns off;
 - an entry that has no item takes an open orphan with the same summary back;
 - a bound item that is gone turns `buy` off, so the sync does not add it again against
   the choice of the user who deleted it;
@@ -62,7 +63,8 @@ document, the items of each list, the summary template and the time, and returns
 - the item of an entry that does not want it becomes a row in `todo_orphans`. That is also
   so if the list does not answer and the person has another list now;
 - an orphan gets a remove step while its item is open. The row stays until the removal
-  works, or the item is completed or gone.
+  works, or the item is completed or gone. If no read found the item yet, the row has its
+  `summary` and no uid, and the first read that finds the item gives the uid.
 
 An item is gone when no read finds it for `wishlist.ABSENT_SECONDS` (10 minutes), because a
 list can load its items late or lose them for a moment. `SyncPlan.absent` has the time of the
@@ -74,13 +76,14 @@ refuse calls, get a new entity id or go away.
 
 ### Sync
 
-`WishlistSync` runs a pass after each store change, when a list in use changes state, and
-every 10 minutes. A pass reads each list with the `todo` service `get_items`, and applies the
-remove and add steps with `remove_item` and `add_item`. It then writes the plan, with only the
-calls that worked, with `LibraryStore.apply_wishlist_plan`. A pass that changed the store
-runs again, so a new item is bound in the same run. A change during a pass also starts one more
-pass. 1 run has at most 10 passes. A lock runs 1 run at a
-time. A list with the state `unknown` or `unavailable` is a list that does not answer.
+`WishlistSync` runs a pass after each store change, when a list in use changes state, and every 10
+minutes. A pass reads each list with the `todo` service `get_items`, and applies the steps of
+`SyncPlan.calls` with `remove_item` and `add_item`. It then writes the plan, with only the calls
+that worked (`SyncPlan.keep`), with `LibraryStore.apply_wishlist_plan`. A pass that changed the
+store runs again, so a new item is bound in the same run. A change during a pass also starts one
+more pass. 1 run has at most 10 passes (`passes.Passes`, see [loans](loans-home-keeper.md#sync)).
+A lock runs 1 run at a time. A list with the state `unknown` or `unavailable` is a list that does
+not answer.
 
 The summary comes from `backend_strings` `item.summary` in the Home Assistant language.
 `wishlist_sync.todo_lists` has the lists that a person can use. `list_todo_entities`,

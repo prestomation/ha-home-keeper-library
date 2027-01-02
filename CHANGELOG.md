@@ -11,22 +11,25 @@ is the single source of truth (see `RELEASE.md`).
 
 - **Tasks from others.** A task that the library did not make cannot return a loan. The library
   keeps that task, also after you restore a backup or add the library again.
-- **Loan dates and tasks.** A loan that you return before its start date gets that date as its
-  return date. If you remove a due date and set one again, the loan gets a task.
+- **Loan dates and tasks.** The return date of a loan cannot be before its start date. If you
+  remove a due date and then add a new one, the loan gets a task again.
 - **Steady Buy setting.** **Buy** turns off only after an item is gone from the to-do list for
   10 minutes. A list that is slow to load after a restart keeps **Buy** on.
-- **To-do list items.** If a to-do list refuses to remove an item, the library tries again. A slow
-  list gets each book only 1 time.
+- **To-do list items.** If a to-do list refuses to remove an item, the library tries again. On a
+  slow list, a book does not get a second item. The library also removes an unwanted item that a
+  list shows up to 10 minutes late.
 - **New to-do lists.** The books to buy go to the new list that you select, also if the old list is
   gone. The library also follows a list that gets a new entity ID.
-- **Wishlist list choices.** You cannot select the **To read** list of the library or a Home Keeper
-  Media list as a wishlist to-do list. This prevents new books from the items on those lists.
-- **Yearly book count.** A finished book stays in the count for this year when you select
-  **Want to read** for it again. A wrong **Read** that you correct on
-  the same day does not count.
+- **Wishlist list choices.** You cannot select a **To read** list or a Home Keeper Media list as a
+  wishlist to-do list. A new item on these lists adds a book, a movie or a game.
 - **Changes during sync.** You can change a loan or the wishlist while the library updates Home
   Keeper tasks or to-do lists. The library no longer misses that change.
-- **Date check.** A date with extra text after it gives an error, or stays empty in a CSV import.
+- **Home Keeper errors.** If Home Keeper gives an error for a loan task, the library tries again
+  after 1 minute.
+- **Voice and To read lists.** Assist can change a **To read** list also after another user opened
+  that list.
+- **Date check.** A date with other text after it, such as "2027-03-01abc", gives an error. In a CSV
+  import, that date stays empty.
 - **Old repair message.** The Home Keeper repair message goes away when you remove or disable the
   library.
 

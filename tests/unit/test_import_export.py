@@ -780,3 +780,15 @@ def test_export_skips_no_cover_without_a_file() -> None:
     _, skipped = _export(state)
     assert skipped == {"covers": 0}
     assert iex.covers_to_copy(state) == []
+
+
+def test_an_old_return_date_before_the_start_becomes_the_start() -> None:
+    """An older version could store and export such a loan."""
+    data = {"direction": "in", "book_id": "b", "party": "Al", "person_id": "p"}
+    data["started"] = "2026-10-05"
+    for raw, returned in (
+        ("2026-10-01", "2026-10-05"),
+        ("2026-10-09", "2026-10-09"),
+        (None, None),
+    ):
+        assert iex._loan(data, {"returned": raw}, "2026-10-10")["returned"] == returned
