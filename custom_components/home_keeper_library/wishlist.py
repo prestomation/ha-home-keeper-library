@@ -476,6 +476,7 @@ __all__ = [
     "SyncPlan",
     "UnbindOp",
     "apply_plan",
+    "begin_add",
     "is_wishlist_platform",
     "lists_to_read",
     "orphan_item",
