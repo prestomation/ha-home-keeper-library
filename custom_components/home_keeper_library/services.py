@@ -31,7 +31,6 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError, Unauthorized
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers import entity_registry as er
 
 from . import csv_io, import_export, models, openlibrary, people, projections
 from . import openlibrary_contribute as contribute
@@ -64,6 +63,7 @@ from .models import LibraryError
 from .openlibrary_account import OpenLibraryAuthError, OpenLibraryWriter, account_keys
 from .openlibrary_client import OpenLibraryError
 from .store import LibraryStore, now, today
+from .wishlist_sync import todo_lists
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -909,9 +909,7 @@ async def _set_person_settings(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]
         raise Unauthorized(context=None)
     _person_or_error(ctx, person_id)
     entity_id = data.get("wishlist_todo")
-    if entity_id and (
-        not entity_id.startswith("todo.") or ctx.hass.states.get(entity_id) is None
-    ):
+    if entity_id and entity_id not in todo_lists(ctx.hass):
         raise LibraryError("todo_entity_not_found", entity_id=entity_id)
     settings = await ctx.store.set_person_settings(person_id, _clean(data, "person_id"))
     if "wishlist_todo" in data:
@@ -1003,20 +1001,6 @@ def _area_names(hass: HomeAssistant) -> dict[str, str]:
     return {area.id: area.name for area in ar.async_get(hass).async_list_areas()}
 
 
-def _todo_names(hass: HomeAssistant) -> dict[str, str]:
-    """The to-do entities that a wishlist can use. The library lists are left out."""
-    registry = er.async_get(hass)
-    out = {}
-    for state in hass.states.async_all("todo"):
-        entry = registry.async_get(state.entity_id)
-        if entry is not None and entry.platform == DOMAIN:
-            continue
-        out[state.entity_id] = str(
-            state.attributes.get("friendly_name") or state.entity_id
-        )
-    return out
-
-
 async def _files_dir(ctx: Ctx, raw: str | None) -> Path | None:
     """The checked ``files_dir`` of a bundle, or None for no bundle.
 
@@ -1048,7 +1032,7 @@ async def _export_data(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
         state,
         person_names=_person_names(ctx.hass),
         area_names=_area_names(ctx.hass),
-        entity_names=_todo_names(ctx.hass),
+        entity_names=todo_lists(ctx.hass),
         cover_files=cover_files,
     )
     return {
@@ -1100,7 +1084,7 @@ async def _import_data(ctx: Ctx, data: dict[str, Any]) -> dict[str, Any]:
     snapshot = models.clone(ctx.store.state)
     persons = _person_names(ctx.hass)
     areas = _area_names(ctx.hass)
-    todos = _todo_names(ctx.hass)
+    todos = todo_lists(ctx.hass)
     stamp = now()
     plan = await ctx.hass.async_add_executor_job(
         lambda: import_export.plan_import(

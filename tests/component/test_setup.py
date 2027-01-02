@@ -368,3 +368,12 @@ async def test_load_moves_the_old_open_library_keys(
         1,
         1,
     )
+
+
+async def test_unload_deletes_the_repair_issue(hass, persons) -> None:
+    """A removed or disabled integration shows no repair issue."""
+    entry = await _library_entry(hass)
+    assert _issues(hass) == {"home_keeper_not_set_up"}
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _issues(hass) == set()

@@ -169,6 +169,7 @@ async def test_reconcile_at_setup(hass, setup_entry, call) -> None:
         "source": {"home_keeper_library": {"loan_id": "gone"}},
         "next_due": "2026-01-01",
         "last_completed": None,
+        "managed_by": {"config_entry_id": setup_entry.entry_id},
     }
     tasks[loan["hk_task_id"]].update(next_due=None, last_completed="2026-10-05")
     assert await hass.config_entries.async_reload(setup_entry.entry_id)
@@ -270,3 +271,70 @@ async def test_disabled_home_keeper_entry(hass, setup_entry, hk_entry) -> None:
     await hass.config_entries.async_set_disabled_by(hk_entry.entry_id, None)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert setup_entry.runtime_data.tab_registered is True
+
+
+async def _lend(call, **fields) -> dict:
+    copy = await _copy(call)
+    data = {"copy_id": copy["id"], "party": "Zed", "due": _due(30), **fields}
+    return (await call("lend_book", data))["loan"]
+
+
+def _loan(entry, loan: dict) -> dict:
+    return entry.runtime_data.store.state["loans"][loan["id"]]
+
+
+async def _settle(hass) -> None:
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_only_the_linked_task_returns_the_loan(hass, setup_entry, call) -> None:
+    """Another user or tool can add a task with the source of a loan."""
+    loan = await _lend(call)
+    source = {"home_keeper_library": {"loan_id": loan["id"]}}
+    add = {"name": "Call Zed", "due": _due(3), "source": source}
+    reply = await hass.services.async_call(
+        "home_keeper", "add_task", add, blocking=True, return_response=True
+    )
+    done = {"task_id": reply["task_id"]}
+    await hass.services.async_call("home_keeper", "complete_task", done, blocking=True)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["returned"] is None
+    # A loan with no link does not bind the completed task, and gets its own one.
+    await setup_entry.runtime_data.store.set_loan_task(loan["id"], None)
+    _fake(hass)["tasks"].pop(loan["hk_task_id"])
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    stored = _loan(setup_entry, loan)
+    assert stored["returned"] is None
+    assert stored["hk_task_id"] not in (None, reply["task_id"])
+
+
+async def test_a_task_of_another_entry_is_never_deleted(
+    hass, setup_entry, call
+) -> None:
+    source = {"home_keeper_library": {"loan_id": "gone"}}
+    row = {"name": "x", "source": source, "next_due": _due(1), "last_completed": None}
+    tasks = _fake(hass)["tasks"]
+    own = {"config_entry_id": setup_entry.entry_id}
+    tasks["own"] = {"id": "own", "managed_by": own, **row}
+    tasks["other"] = {"id": "other", "managed_by": {"config_entry_id": "e0"}, **row}
+    tasks["user"] = {"id": "user", "managed_by": None, **row}
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    assert set(tasks) == {"other", "user"}
+
+
+async def test_a_loan_that_starts_later_is_returned_at_its_start(
+    hass, setup_entry, call
+) -> None:
+    loan = await _lend(call, started=_due(5))
+    reply = await call("return_loan", {"loan_id": loan["id"]})
+    assert reply["loan"]["returned"] == _due(5)
+
+
+async def test_a_new_due_date_gives_a_task_again(hass, setup_entry, call) -> None:
+    """The delete of the library itself is not a delete by the user."""
+    loan = await _lend(call)
+    await call("update_loan", {"loan_id": loan["id"], "due": None})
+    await _settle(hass)
+    assert _fake(hass)["tasks"] == {}
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": _due(9)})
+    assert reply["loan"]["hk_task_id"] in _fake(hass)["tasks"]

@@ -14,11 +14,21 @@ The rules follow the shopping sync of Home Keeper (``shopping.py``):
 * **A completed item is never touched.** A completed item marks the book
   ``bought``. After that the sync leaves the item and the book alone.
 * **An unreadable list is not an empty list.** The plan has no step for a list
-  that the caller could not read.
-* ``todo.add_item`` returns no uid, so an added item is bound on the next read:
-  an open item with the same summary that no other book holds.
-* If a bound item is deleted from the list, ``buy`` turns off. The sync does not
+  that the caller could not read, with 1 exception: if the person has another list
+  now, the book goes there.
+* **1 read does not say that an item is gone.** A list can load its items late, or
+  lose them for a moment. An item is gone when each read for
+  :data:`ABSENT_SECONDS` did not have it.
+* ``todo.add_item`` returns no uid. An added item has only its list in the
+  document until a read finds an open item with the same summary that no other
+  book holds. The sync does not add it a second time.
+* If a bound item is gone from the list, ``buy`` turns off. The sync does not
   add the item again against the choice of the person who deleted it.
+* An item that its book does not want is a row in ``todo_orphans``. The row stays
+  there until the item is off the list.
+
+The caller makes the calls of a plan, keeps only the steps that worked, and
+writes the plan into the document with :func:`apply_plan`.
 
 This module imports no Home Assistant code.
 """
@@ -28,14 +38,20 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
+from .const import DOMAIN
 from .models import SUMMARY_TEMPLATE, book_summary, person_settings
 
 STATUS_COMPLETED = "completed"
+#: An item that is not on its list for this many seconds is gone.
+ABSENT_SECONDS = 600.0
+#: The integrations with a list that is never a wishlist list. Their lists show what
+#: a person wants to read or to watch, and a new item there adds a book or a movie.
+EXCLUDED_PLATFORMS = (DOMAIN, "home_keeper_media")
 
 
 @dataclass(frozen=True)
 class AddOp:
-    """Add an item to a list."""
+    """Add an item to a list, and record that it is there."""
 
     book_id: str
     entity_id: str
@@ -53,7 +69,7 @@ class BindOp:
 
 @dataclass(frozen=True)
 class RemoveOp:
-    """Remove an open item from a list."""
+    """Remove the open item of an orphan row from its list, and forget the row."""
 
     entity_id: str
     uid: str
@@ -68,15 +84,20 @@ class BoughtOp:
 
 @dataclass(frozen=True)
 class UnbindOp:
-    """Forget the item of a book. ``buy_off`` also turns ``buy`` off."""
+    """Forget the item of a book.
+
+    The item *uid* becomes an orphan. ``buy_off`` turns ``buy`` off in its place,
+    because the item is gone.
+    """
 
     book_id: str
+    uid: str | None = None
     buy_off: bool = False
 
 
 @dataclass(frozen=True)
 class DropOrphanOp:
-    """Forget an orphan item, after its removal or when it is completed."""
+    """Forget an orphan row, because its item is gone or completed."""
 
     entity_id: str
     uid: str
@@ -92,16 +113,26 @@ class SyncPlan:
     bought: list[BoughtOp] = field(default_factory=list)
     unbinds: list[UnbindOp] = field(default_factory=list)
     drop_orphans: list[DropOrphanOp] = field(default_factory=list)
-
-    @property
-    def store_changes(self) -> bool:
-        """Whether the plan changes the stored document."""
-        return bool(self.binds or self.bought or self.unbinds or self.drop_orphans)
+    #: The items that were not on their list, with the time of the first such read.
+    #: It is no step. The caller gives it to the next plan.
+    absent: dict[tuple[str, str], float] = field(default_factory=dict)
 
     @property
     def empty(self) -> bool:
         """Whether the plan has no step."""
-        return not (self.adds or self.removes or self.store_changes)
+        return not (
+            self.adds
+            or self.binds
+            or self.removes
+            or self.bought
+            or self.unbinds
+            or self.drop_orphans
+        )
+
+
+def is_wishlist_platform(platform: str | None) -> bool:
+    """Whether a list of this integration can be the wishlist list of a person."""
+    return platform not in EXCLUDED_PLATFORMS
 
 
 def target_list(state: dict[str, Any], book: dict[str, Any]) -> str | None:
@@ -127,10 +158,27 @@ def lists_to_read(state: dict[str, Any]) -> list[str]:
     return sorted(wanted)
 
 
-def _find(items: list[dict[str, Any]], uid: str) -> dict[str, Any] | None:
+def _find(items: list[dict[str, Any]], uid: str | None) -> dict[str, Any] | None:
+    return next((item for item in items if uid and item.get("uid") == uid), None)
+
+
+def _find_summary(
+    items: list[dict[str, Any]],
+    summary: str,
+    entity_id: str,
+    claimed: set[tuple[str, str]],
+) -> str | None:
+    """The uid of the open item with this summary that no other book holds."""
     for item in items:
-        if item.get("uid") == uid:
-            return item
+        uid = item.get("uid")
+        if (
+            item.get("summary") == summary
+            and _is_open(item)
+            and isinstance(uid, str)
+            and uid
+            and (entity_id, uid) not in claimed
+        ):
+            return uid
     return None
 
 
@@ -142,79 +190,163 @@ def plan_sync(
     state: dict[str, Any],
     lists: dict[str, list[dict[str, Any]] | None],
     template: str = SUMMARY_TEMPLATE,
+    *,
+    now: float,
+    absent: dict[tuple[str, str], float],
 ) -> SyncPlan:
     """The steps that make the lists match the wishlist.
 
     *lists* maps an entity id to its items from ``todo.get_items``, or to None if
-    the list could not be read. *template* is the item text template.
+    the list could not be read. *template* is the item text template. *now* is a
+    time in seconds that only goes up, and *absent* is from the plan before.
     """
     plan = SyncPlan()
-    claimed: set[tuple[str, str]] = set()
-    # The uids that a book holds now. A summary match never takes one of them.
+
+    def is_gone(entity_id: str, uid: str) -> bool:
+        since = absent.get((entity_id, uid), now)
+        if now - since >= ABSENT_SECONDS:
+            return True
+        plan.absent[(entity_id, uid)] = since
+        return False
+
+    # The uids that a book or an orphan row holds. A summary never takes one of them.
+    claimed = {(o["entity_id"], o["uid"]) for o in state.get("todo_orphans", [])}
     for book in state["books"].values():
         entry = book.get("wishlist") or {}
         if entry.get("todo_uid") and entry.get("todo_entity"):
             claimed.add((entry["todo_entity"], entry["todo_uid"]))
 
-    for book_id in sorted(state["books"]):
+    def order(book_id: str) -> tuple[bool, str]:
+        # A book with a link goes first. Another book with the same summary then
+        # cannot take the item that was added for it.
+        entry = state["books"][book_id].get("wishlist") or {}
+        return not entry.get("todo_entity"), book_id
+
+    for book_id in sorted(state["books"], key=order):
         book = state["books"][book_id]
         entry = book.get("wishlist") or {}
         target = target_list(state, book)
-        bound_entity = entry.get("todo_entity")
-        bound_uid = entry.get("todo_uid")
-
-        if bound_entity and bound_uid:
-            items = lists.get(bound_entity)
-            if items is None:
-                continue
-            item = _find(items, bound_uid)
-            if target == bound_entity:
-                if item is None:
-                    plan.unbinds.append(UnbindOp(book_id, buy_off=True))
-                elif not _is_open(item):
-                    plan.bought.append(BoughtOp(book_id))
-                continue
-            # The book does not want this item now.
-            if item is not None and _is_open(item):
-                plan.removes.append(RemoveOp(bound_entity, bound_uid))
-            plan.unbinds.append(UnbindOp(book_id))
+        linked = entry.get("todo_entity")
+        entity_id = linked or target
+        if entity_id is None:
             continue
-
-        if target is None:
-            continue
-        items = lists.get(target)
+        uid = entry.get("todo_uid")
+        items = lists.get(entity_id)
         if items is None:
+            if target not in (None, entity_id):
+                # The person has another list now, and this one can be gone for good.
+                plan.unbinds.append(UnbindOp(book_id, uid))
             continue
         summary = book_summary(book, template)
-        match = next(
-            (
-                item
-                for item in items
-                if item.get("summary") == summary
-                and _is_open(item)
-                and isinstance(item.get("uid"), str)
-                and (target, item["uid"]) not in claimed
-            ),
-            None,
-        )
-        if match is not None:
-            claimed.add((target, match["uid"]))
-            plan.binds.append(BindOp(book_id, target, match["uid"]))
-        else:
-            plan.adds.append(AddOp(book_id, target, summary))
+        if not uid and (found := _find_summary(items, summary, entity_id, claimed)):
+            uid = found
+            claimed.add((entity_id, found))
+            if target == entity_id:
+                plan.binds.append(BindOp(book_id, entity_id, found))
+        item = _find(items, uid)
+        if target != entity_id:
+            plan.unbinds.append(UnbindOp(book_id, uid))
+        elif item is not None:
+            if not _is_open(item):
+                plan.bought.append(BoughtOp(book_id))
+        elif not linked:
+            plan.adds.append(AddOp(book_id, entity_id, summary))
+        elif uid and is_gone(entity_id, uid):
+            plan.unbinds.append(UnbindOp(book_id, buy_off=True))
 
     for orphan in state.get("todo_orphans", []):
-        items = lists.get(orphan["entity_id"])
+        entity_id, uid = orphan["entity_id"], orphan["uid"]
+        items = lists.get(entity_id)
         if items is None:
             continue
-        item = _find(items, orphan["uid"])
+        item = _find(items, uid)
         if item is not None and _is_open(item):
-            plan.removes.append(RemoveOp(orphan["entity_id"], orphan["uid"]))
-        plan.drop_orphans.append(DropOrphanOp(orphan["entity_id"], orphan["uid"]))
+            plan.removes.append(RemoveOp(entity_id, uid))
+        elif item is not None or is_gone(entity_id, uid):
+            plan.drop_orphans.append(DropOrphanOp(entity_id, uid))
     return plan
 
 
+def orphan_item(state: dict[str, Any], entry: dict[str, Any] | None) -> None:
+    """Add the to-do item of a wishlist entry to the orphans of *state*."""
+    if not entry or not entry.get("todo_uid") or not entry.get("todo_entity"):
+        return
+    row = {"entity_id": entry["todo_entity"], "uid": entry["todo_uid"]}
+    if row not in state["todo_orphans"]:
+        state["todo_orphans"].append(row)
+
+
+def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
+    """Write a plan into *state*. Return the ids of the books that a user sees change.
+
+    Each step in ``adds`` and ``removes`` is a call that worked. The document can
+    be different from the one of the plan, because a user can change it during a
+    call.
+    """
+    changed: list[str] = []
+
+    def entry_of(book_id: str) -> dict[str, Any]:
+        return (state["books"].get(book_id) or {}).get("wishlist") or {}
+
+    for add in plan.adds:
+        if entry := entry_of(add.book_id):
+            entry.update(todo_entity=add.entity_id, todo_uid=None)
+    for bind in plan.binds:
+        if entry := entry_of(bind.book_id):
+            entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
+    for bought in plan.bought:
+        if entry := entry_of(bought.book_id):
+            entry.update(bought=True, buy=False, todo_entity=None, todo_uid=None)
+            changed.append(bought.book_id)
+    for unbind in plan.unbinds:
+        entry = entry_of(unbind.book_id)
+        if not entry:
+            continue
+        if unbind.buy_off:
+            if entry.get("buy"):
+                entry["buy"] = False
+                changed.append(unbind.book_id)
+        else:
+            uid = unbind.uid or entry.get("todo_uid")
+            orphan_item(state, {**entry, "todo_uid": uid})
+        entry.update(todo_entity=None, todo_uid=None)
+    dropped = {(op.entity_id, op.uid) for op in plan.removes}
+    dropped |= {(op.entity_id, op.uid) for op in plan.drop_orphans}
+    state["todo_orphans"] = [
+        row
+        for row in state["todo_orphans"]
+        if (row["entity_id"], row["uid"]) not in dropped
+    ]
+    return changed
+
+
+def rename_list(state: dict[str, Any], old: str, new: str) -> tuple[bool, list[str]]:
+    """Follow a to-do list that has another entity id now.
+
+    Return whether *state* changed, and the ids of the persons with that list.
+    """
+    persons = [
+        person_id
+        for person_id, settings in state["people"].items()
+        if settings.get("wishlist_todo") == old
+    ]
+    for person_id in persons:
+        state["people"][person_id]["wishlist_todo"] = new
+    rows = [
+        entry
+        for book in state["books"].values()
+        if (entry := book.get("wishlist") or {}).get("todo_entity") == old
+    ]
+    for entry in rows:
+        entry["todo_entity"] = new
+    orphans = [row for row in state["todo_orphans"] if row["entity_id"] == old]
+    for row in orphans:
+        row["entity_id"] = new
+    return bool(persons or rows or orphans), persons
+
+
 __all__ = [
+    "ABSENT_SECONDS",
     "AddOp",
     "BindOp",
     "BoughtOp",
@@ -222,7 +354,11 @@ __all__ = [
     "RemoveOp",
     "SyncPlan",
     "UnbindOp",
+    "apply_plan",
+    "is_wishlist_platform",
     "lists_to_read",
+    "orphan_item",
     "plan_sync",
+    "rename_list",
     "target_list",
 ]

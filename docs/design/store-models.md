@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/store.py
   - custom_components/home_keeper_library/models.py
 related: [architecture, events-api, people-privilege, csv-import-export]
-source_hash: b5287eccc59b
+source_hash: 29d1d834ebc1
 ---
 
 # Store and models
@@ -68,6 +68,8 @@ objects, so the storage version stays 1.1.
 - `models.fill_from_draft` writes only the empty `models.DRAFT_FIELDS` of a book, so an
   edit by a user stays when Open Library fills the book.
 - `models.title_key` folds a title and its first author for a match with no ISBN.
+- `models.fold` is the same function as in Home Keeper Media, because both integrations compare
+  names of shelves. No key goes into the document.
 
 ### The write path
 

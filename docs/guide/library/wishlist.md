@@ -26,13 +26,18 @@ adds a copy and removes the book from the wishlist.
 
 An admin selects the to-do list of each person in the **Settings** page, in **Wishlist
 to-do list**. The list must be an existing `todo` entity. It is not the shopping list of
-Home Keeper, unless you select that list.
+Home Keeper, unless you select that list. You cannot select a **To read** list of the
+library or a list of Home Keeper Media.
+
+If an admin selects another list for a person, the books go to the new list. This is also
+true if the old list is gone. If a list gets a new entity ID, the library follows it.
 
 - A book with **Buy** set gets 1 item on the list of its person.
 - When the person completes the item, the library marks the book **Bought**.
 - When **Buy** turns off or the book leaves the wishlist, the library removes the item.
-- If a person deletes the item from the list, **Buy** turns off. Set **Buy** again to put
-  the item back.
+- If an item is gone from the list for 10 minutes, **Buy** turns off. Set **Buy** again to
+  put the item back.
+- If the list refuses to remove an item, the library tries again later.
 - The library never changes a completed item.
 
 The library checks the lists after each change and every 10 minutes. If a list is not

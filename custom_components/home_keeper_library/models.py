@@ -23,7 +23,7 @@ import math
 import re
 import unicodedata
 import uuid
-from datetime import date
+from datetime import date, datetime
 from typing import Any
 
 from . import isbn as isbn_mod
@@ -435,18 +435,24 @@ def money(value: Any, field: str) -> float | int | None:
     return value
 
 
+# ``fromisoformat`` also reads other forms, such as ``20270301`` and ``2027-W09-1``.
+_ISO_DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}([T ].+)?")
+
+
 def iso_date(value: Any, field: str) -> str | None:
-    """A ``YYYY-MM-DD`` string from a date or a string, or None."""
+    """A ``YYYY-MM-DD`` string from a date or a string, or None.
+
+    A string is a date, or a date and a time in ISO 8601. The time is dropped.
+    """
     if value is None or value == "":
         return None
     if isinstance(value, date):
         return value.isoformat()[:10]
-    if isinstance(value, str):
-        candidate = value.strip()[:10]
+    if isinstance(value, str) and _ISO_DATE.fullmatch(value.strip()):
         try:
-            return date.fromisoformat(candidate).isoformat()
-        except ValueError as err:
-            raise LibraryError("invalid_date", field=field) from err
+            return datetime.fromisoformat(value.strip()).date().isoformat()
+        except ValueError:
+            pass
     raise LibraryError("invalid_date", field=field)
 
 
@@ -779,13 +785,18 @@ def book_summary(book: dict[str, Any], template: str = SUMMARY_TEMPLATE) -> str:
 
 
 def fold(value: Any) -> str:
-    """A key for loose text comparison: no accents, case or punctuation."""
+    """A key for loose text comparison: no accents, case or punctuation.
+
+    Home Keeper Media has the same function, and both integrations compare the
+    names of shelves. Change the 2 together. The key is never stored.
+    """
     if not isinstance(value, str):
         return ""
-    decomposed = unicodedata.normalize("NFKD", value)
-    plain = "".join(ch for ch in decomposed if not unicodedata.combining(ch))
-    words = re.findall(r"[^\W_]+", plain.casefold())
-    return " ".join(words)
+    # 1 step can make a character that the other step changes, so each runs 2 times.
+    for _ in range(2):
+        value = unicodedata.normalize("NFKD", value.casefold())
+        value = "".join(ch for ch in value if not unicodedata.combining(ch))
+    return " ".join(re.findall(r"[^\W_]+", value))
 
 
 def title_key(title: Any, authors: Any) -> str:
@@ -1022,6 +1033,15 @@ def update_loan(
     return updated, changed
 
 
+def return_loan(loan: dict[str, Any], returned: Any, *, today: str) -> dict[str, Any]:
+    """A returned loan.
+
+    Without a date, a loan ends today, or at its start if that is later.
+    """
+    when = iso_date(returned, "returned") or max(today, loan["started"])
+    return {**loan, "returned": when}
+
+
 def is_open(loan: dict[str, Any]) -> bool:
     """Whether the loan is not returned."""
     return loan.get("returned") is None
@@ -1195,6 +1215,7 @@ __all__ = [
     "empty_state",
     "fill_from_draft",
     "normalize_state",
+    "return_loan",
     "update_book",
     "update_copy",
     "update_loan",

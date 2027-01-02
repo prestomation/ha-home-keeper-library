@@ -4,7 +4,7 @@ summary: How the library checks Home Keeper, registers its tab and its companion
 implements:
   - custom_components/home_keeper_library/home_keeper.py
 related: [architecture, loans-home-keeper, frontend-tab-card]
-source_hash: ccd58f59b7a6
+source_hash: 93947ce005ae
 ---
 
 # Home Keeper dependency
@@ -56,7 +56,8 @@ when the `home_keeper` component loads. A lock runs 1 check at a time. Each chec
    it registers the companion and schedules a loan sync pass.
 
 The repair issue is not fixable from the repairs dialog and is not persistent, so it goes
-away when the check passes.
+away when the check passes. An unload also deletes it, because an integration that is off or
+removed needs no repair.
 
 ### The tab
 

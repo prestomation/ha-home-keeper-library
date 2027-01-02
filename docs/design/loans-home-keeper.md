@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: 2fc17ff1c066
+source_hash: 2e59966e1840
 ---
 
 # Loans and Home Keeper tasks
@@ -40,7 +40,8 @@ Keeper. The contract is sections 1 to 6 of the Home Keeper `docs/INTEGRATING.md`
 - `borrow_book` takes a `book_id`, an ISBN or a title, a `party` and a `person_id`. It
   adds the book when none matches, and adds no copy. The status of the person becomes
   `reading` if it is `want` or absent.
-- `return_loan` sets `returned`, today by default. A returned loan stays in the history.
+- `return_loan` sets `returned`. Without a date, a loan ends today, or at its start if that is
+  later (`models.return_loan`). A returned loan stays in the history.
 - `update_loan` changes the party, the dates, the format or the note. `delete_loan`
   removes the loan from the history.
 - `LibraryStore.fire_overdue` runs at setup and each hour, and fires `loan_overdue` once
@@ -48,18 +49,27 @@ Keeper. The contract is sections 1 to 6 of the Home Keeper `docs/INTEGRATING.md`
 
 ### Planner
 
-`loan_tasks.plan_reconcile` takes the loans and the task list of the Home Keeper service
-`list_tasks`,
-and returns a `LoanTaskPlan`:
+`loan_tasks.plan_reconcile` takes the loans, the task list of the Home Keeper service
+`list_tasks` and the config entry id of the library, and returns a `LoanTaskPlan`.
 
-- an open loan that wants a task and has none gets an `adds` step, unless a task with its
-  loan id exists: then a `binds` step records that task;
+Each user and each tool can add a task with the source of a loan. So 2 facts say which task
+counts:
+
+- **The linked task** is the one with the id in `hk_task_id`. Only this task returns a loan.
+- **A task of this library** has the config entry id in `managed_by.config_entry_id`. Without
+  a link, the planner binds or deletes only such a task.
+
+The steps:
+
+- an open loan that wants a task and has none gets an `adds` step, unless an open task of this
+  library has its loan id: then a `binds` step records that task;
 - a returned loan with an open task gets a `completes` step;
-- a task whose loan is deleted, or wants no task, gets a `deletes` step;
+- a task of this library whose loan is deleted gets a `deletes` step, and so does the task of a
+  loan that wants none;
 - a task with an old due date gets a `due_updates` step;
-- a bound task that is gone gets a `forgets` step, and the loan gets a new task on the
-  next pass;
-- a completed task of an open loan gets a `returns` step.
+- a linked task that is gone gets an `adds` step if the loan wants a task, else a `forgets`
+  step;
+- a completed linked task of an open loan gets a `returns` step.
 
 The planner ignores a task with no id, because it cannot bind, change or delete it.
 
@@ -78,10 +88,14 @@ runs once more. Each call is guarded with `has_service` and is best effort: a fa
 is tried again on the next pass. The sync runs only while `HomeKeeperLink` says that Home
 Keeper takes loan tasks.
 
-- `home_keeper_task_completed` with the source of an open loan returns the loan with the
-  library origin.
-- `home_keeper_task_deleted` with the task id of a loan clears the task id and turns
-  `add_task` off.
+- `home_keeper_task_completed` of the linked task of an open loan returns the loan with the
+  library origin (`loan_tasks.loan_to_return`).
+- `home_keeper_task_deleted` of the linked task clears the task id and turns `add_task` off, if
+  the loan wants a task (`loan_tasks.loan_without_task`). The library itself deletes only the
+  task of a loan that wants none.
+
+`tests/unit/test_loan_tasks_model.py` mixes the steps of a user, of another tool and of a
+restore, and checks the goals after each step.
 
 ## Trade-offs
 
@@ -89,7 +103,9 @@ Keeper takes loan tasks.
   was lost while Home Keeper was not loaded. The cost is a `list_tasks` call for each loan
   change.
 - **Delete the task of a deleted loan with `force`** over **leave it**: a task with no
-  loan has no meaning in Home Keeper.
+  loan has no meaning in Home Keeper. A task of another config entry stays, because its
+  loan can come back with a backup. The cost: after the user removes and adds the library,
+  a deleted loan leaves the task that the old config entry made.
 - **Lock the task name** over **let the user rename it**: the library writes the name from
   the title and the party.
 

@@ -7,10 +7,10 @@ writes the loan changes through the store. The contract is sections 1 to 6 of
 
 * Each call to Home Keeper is guarded with ``has_service`` and sends
   ``origin: "home_keeper_library"``.
-* ``home_keeper_task_completed`` with the source of a loan returns the loan.
+* ``home_keeper_task_completed`` of the linked task of a loan returns the loan.
   The event of a completion that the library sent itself has the library origin
   and is ignored, so there is no loop.
-* ``home_keeper_task_deleted`` with the source of a loan clears its task id.
+* ``home_keeper_task_deleted`` of the linked task of a loan clears its task id.
 * A reconcile pass runs at setup, after each change of a loan, and when Home
   Keeper asks the companions to register again.
 """
@@ -139,7 +139,10 @@ class LoanSync:
         ):
             return False
         store = self._coordinator.store
-        plan = loan_tasks.plan_reconcile(store.state["loans"], response["tasks"])
+        entry_id = self._coordinator.config_entry.entry_id
+        plan = loan_tasks.plan_reconcile(
+            store.state["loans"], response["tasks"], entry_id
+        )
         if plan.empty:
             return False
         lang = self._hass.config.language
@@ -159,7 +162,7 @@ class LoanSync:
                     party=loan.get("party", ""),
                 ),
                 completion_prompt=resolve_string(lang, "loan_task.completion_prompt"),
-                config_entry_id=self._coordinator.config_entry.entry_id,
+                config_entry_id=entry_id,
             )
             result = await self._hk("add_task", payload, response=True)
             task_id = (
@@ -186,17 +189,13 @@ class LoanSync:
                 continue
         return bool(plan.adds or plan.binds or plan.forgets or plan.returns)
 
-    def _loan_of_event(self, event: Event[Any]) -> str | None:
-        return loan_tasks.loan_id_of({"source": event.data.get("source")})
-
     @callback
     def _on_completed(self, event: Event[Any]) -> None:
         if not self.enabled or event.data.get("origin") == ORIGIN:
             return
-        loan_id = self._loan_of_event(event)
-        if loan_id is None:
-            return
-        self._hass.async_create_task(self._return(loan_id))
+        loans = self._coordinator.store.state["loans"]
+        if loan_id := loan_tasks.loan_to_return(loans, event.data):
+            self._hass.async_create_task(self._return(loan_id))
 
     async def _return(self, loan_id: str) -> None:
         store = self._coordinator.store
@@ -210,12 +209,6 @@ class LoanSync:
     def _on_deleted(self, event: Event[Any]) -> None:
         if not self.enabled:
             return
-        loan_id = self._loan_of_event(event)
-        if loan_id is None:
-            return
-        loan = self._coordinator.store.state["loans"].get(loan_id)
-        if loan is None or loan.get("hk_task_id") != event.data.get("task_id"):
-            return
-        self._hass.async_create_task(
-            self._coordinator.store.forget_loan_task(loan_id, disable=True)
-        )
+        store = self._coordinator.store
+        if loan_id := loan_tasks.loan_without_task(store.state["loans"], event.data):
+            self._hass.async_create_task(store.forget_loan_task(loan_id, disable=True))

@@ -215,11 +215,15 @@ class HomeKeeperLink:
 
     @callback
     def async_stop(self) -> None:
-        """Stop the listeners and remove the tab."""
+        """Stop the listeners, and remove the tab and the repair issue.
+
+        An integration that is off or removed shows no issue.
+        """
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
         self._remove_tab()
+        async_set_issue(self._hass, None)
 
     @callback
     def _schedule(self) -> None:

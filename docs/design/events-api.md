@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/websocket_api.py
   - custom_components/home_keeper_library/events.py
 related: [people-privilege, store-models, entities, architecture]
-source_hash: 7230d8b32e43
+source_hash: cadf98644720
 ---
 
 # Services, websocket commands, events and the API surface

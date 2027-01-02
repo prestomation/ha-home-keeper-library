@@ -20,7 +20,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from . import events, models
+from . import events, models, wishlist
 from .const import (
     EVENT_BOOK_ADDED,
     EVENT_BOOK_FINISHED,
@@ -57,7 +57,6 @@ from .const import (
     STORAGE_VERSION,
 )
 from .models import LibraryError
-from .wishlist import SyncPlan
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -499,7 +498,7 @@ class LibraryStore:
             lo["id"] for lo in self.state["loans"].values() if lo["book_id"] == book_id
         ]:
             del self.state["loans"][loan_id]
-        self._orphan_item(book.get("wishlist"))
+        wishlist.orphan_item(self.state, book.get("wishlist"))
         del self.state["books"][book_id]
         fired.append((EVENT_BOOK_REMOVED, events.book_event_data(book, origin)))
         await self._commit(fired)
@@ -531,7 +530,7 @@ class LibraryStore:
         ]
         if clears:
             entry = book["wishlist"]
-            self._orphan_item(entry)
+            wishlist.orphan_item(self.state, entry)
             book["wishlist"] = None
             self.state["books"][book["id"]] = book
             payload = events.wishlist_event_data(book, entry, origin)
@@ -697,11 +696,14 @@ class LibraryStore:
     async def return_loan(
         self, loan_id: str, returned: str | None = None, *, origin: str | None = None
     ) -> dict[str, Any]:
-        """Return a loan. A returned loan stays returned."""
+        """Return a loan, without a date as ``models.return_loan`` says.
+
+        A returned loan stays returned.
+        """
         loan = self.loan(loan_id)
         if not models.is_open(loan):
             return loan
-        loan["returned"] = models.iso_date(returned, "returned") or today()
+        loan = models.return_loan(loan, returned, today=today())
         self.state["loans"][loan_id] = loan
         book = self.book(loan["book_id"])
         payload = events.loan_event_data(book, loan, origin)
@@ -786,14 +788,6 @@ class LibraryStore:
 
     # ── Wishlist ─────────────────────────────────────────────────────────────
 
-    def _orphan_item(self, entry: dict[str, Any] | None) -> None:
-        """Keep the to-do item of a removed wishlist entry for the sync to remove."""
-        if not entry or not entry.get("todo_uid") or not entry.get("todo_entity"):
-            return
-        self.state["todo_orphans"].append(
-            {"entity_id": entry["todo_entity"], "uid": entry["todo_uid"]}
-        )
-
     async def add_to_wishlist(
         self,
         book_id: str,
@@ -850,7 +844,7 @@ class LibraryStore:
         entry = book.get("wishlist")
         if not entry:
             raise LibraryError("not_on_wishlist")
-        self._orphan_item(entry)
+        wishlist.orphan_item(self.state, entry)
         book["wishlist"] = None
         self.state["books"][book_id] = book
         payload = events.wishlist_event_data(book, entry, origin)
@@ -866,7 +860,7 @@ class LibraryStore:
         if not entry:
             raise LibraryError("not_on_wishlist")
         record, _ = self._copy_record({**data, "book_id": book_id})
-        self._orphan_item(entry)
+        wishlist.orphan_item(self.state, entry)
         book["wishlist"] = None
         self.state["books"][book_id] = book
         self.state["copies"][record["id"]] = record
@@ -877,54 +871,29 @@ class LibraryStore:
         await self._commit(fired)
         return dict(record)
 
-    async def apply_wishlist_plan(self, plan: SyncPlan) -> None:
-        """Write the store steps of a wishlist sync plan."""
-        fired: list[Event] = []
-        books = self.state["books"]
-        for bind in plan.binds:
-            entry = (books.get(bind.book_id) or {}).get("wishlist")
-            if entry:
-                entry["todo_entity"] = bind.entity_id
-                entry["todo_uid"] = bind.uid
-        for bought in plan.bought:
-            book = books.get(bought.book_id)
-            entry = (book or {}).get("wishlist")
-            if book and entry:
-                entry["bought"] = True
-                entry["buy"] = False
-                entry["todo_uid"] = None
-                entry["todo_entity"] = None
-                book["updated_at"] = now()
-                fired.append(
-                    (
-                        EVENT_BOOK_UPDATED,
-                        events.book_updated_event_data(book, ["wishlist"], None),
-                    )
-                )
-        for unbind in plan.unbinds:
-            book = books.get(unbind.book_id)
-            entry = (book or {}).get("wishlist")
-            if book and entry:
-                entry["todo_uid"] = None
-                entry["todo_entity"] = None
-                if unbind.buy_off and entry.get("buy"):
-                    entry["buy"] = False
-                    book["updated_at"] = now()
-                    fired.append(
-                        (
-                            EVENT_BOOK_UPDATED,
-                            events.book_updated_event_data(book, ["wishlist"], None),
-                        )
-                    )
-        dropped = {(d.entity_id, d.uid) for d in plan.drop_orphans}
-        if dropped:
-            self.state["todo_orphans"] = [
-                o
-                for o in self.state["todo_orphans"]
-                if (o["entity_id"], o["uid"]) not in dropped
-            ]
-        if not plan.store_changes:
+    async def apply_wishlist_plan(self, plan: wishlist.SyncPlan) -> None:
+        """Write a wishlist sync plan. Its calls are only the ones that worked."""
+        if plan.empty:
             return
+        fired: list[Event] = []
+        for book_id in wishlist.apply_plan(self.state, plan):
+            book = self.state["books"][book_id]
+            book["updated_at"] = now()
+            payload = events.book_updated_event_data(book, ["wishlist"], None)
+            fired.append((EVENT_BOOK_UPDATED, payload))
+        await self._commit(fired)
+
+    async def rename_wishlist_list(self, old: str, new: str) -> None:
+        """Follow a to-do list that has another entity id now."""
+        changed, persons = wishlist.rename_list(self.state, old, new)
+        if not changed:
+            return
+        fired: list[Event] = []
+        for person_id in persons:
+            payload = events.person_settings_event_data(
+                person_id, ["wishlist_todo"], None
+            )
+            fired.append((EVENT_PERSON_SETTINGS_UPDATED, payload))
         await self._commit(fired)
 
     # ── People ───────────────────────────────────────────────────────────────

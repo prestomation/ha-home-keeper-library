@@ -5,6 +5,26 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b3] - 2027-01-02
+
+### Fixed
+
+- **Tasks from others.** A task that the library did not make cannot return a loan. The library
+  keeps that task, also after you restore a backup or add a second library.
+- **Loan dates and tasks.** A loan that you return before its start date gets that date as its
+  return date. If you remove a due date and set one again, the loan gets a task.
+- **Steady Buy setting.** **Buy** turns off only after an item is gone from the to-do list for
+  10 minutes. A list that is slow to load after a restart keeps **Buy** on.
+- **To-do list items.** If a to-do list refuses to remove an item, the library tries again. A slow
+  list gets each book only 1 time.
+- **New to-do lists.** The books to buy go to the new list that you select, also if the old list is
+  gone. The library also follows a list that gets a new entity ID.
+- **Wishlist list choices.** You cannot select the **To read** list of the library or a Home Keeper
+  Media list as a wishlist to-do list. This prevents new books from the items on those lists.
+- **Date check.** A date with extra text after it gives an error, or stays empty in a CSV import.
+- **Old repair message.** The Home Keeper repair message goes away when you remove or disable the
+  library.
+
 ## [0.5.0b2] - 2026-11-30
 
 ### Fixed

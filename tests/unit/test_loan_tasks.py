@@ -3,6 +3,13 @@
 from __future__ import annotations
 
 import ex.loan_tasks as lt
+import pytest
+
+ENTRY = "e1"
+
+
+def _plan(loans: dict, tasks: list) -> lt.LoanTaskPlan:
+    return lt.plan_reconcile(loans, tasks, ENTRY)
 
 
 def _loan(**fields) -> dict:
@@ -20,7 +27,8 @@ def _loan(**fields) -> dict:
 def _task(task_id: str = "t1", loan_id: str | None = "l1", **fields) -> dict:
     source = {"home_keeper_library": {"loan_id": loan_id}} if loan_id else {}
     base = {"id": task_id, "source": source, "due": "2026-11-01", "next_due": None}
-    base.setdefault("last_completed", None)
+    base["last_completed"] = None
+    base["managed_by"] = {"config_entry_id": ENTRY}
     base["next_due"] = base["due"]
     return {**base, **fields}
 
@@ -63,66 +71,110 @@ def test_add_task_payload() -> None:
 
 
 def test_add_and_bind() -> None:
-    plan = lt.plan_reconcile({"l1": _loan()}, [])
+    plan = _plan({"l1": _loan()}, [])
     assert plan.adds == [lt.AddTaskOp("l1")] and not plan.empty
-    plan = lt.plan_reconcile({"l1": _loan()}, [_task()])
+    plan = _plan({"l1": _loan()}, [_task()])
     assert plan.binds == [lt.BindTaskOp("l1", "t1")] and plan.adds == []
-    assert lt.plan_reconcile({"l1": _loan(due=None)}, []).empty
-    assert lt.plan_reconcile({"l1": _loan(add_task=False)}, []).empty
+    assert _plan({"l1": _loan(due=None)}, []).empty
+    assert _plan({"l1": _loan(add_task=False)}, []).empty
 
 
 def test_bound_open_loan() -> None:
     loans = {"l1": _loan(hk_task_id="t1")}
-    assert lt.plan_reconcile(loans, [_task()]).empty
-    plan = lt.plan_reconcile(loans, [_task(due="2026-10-20T00:00:00+00:00")])
+    assert _plan(loans, [_task()]).empty
+    plan = _plan(loans, [_task(due="2026-10-20T00:00:00+00:00")])
     assert plan.due_updates == [lt.UpdateDueOp("t1", "2026-11-01")]
-    plan = lt.plan_reconcile(loans, [_task(next_due=None, last_completed="x")])
+    plan = _plan(loans, [_task(next_due=None, last_completed="x")])
     assert plan.returns == [lt.ReturnLoanOp("l1")]
-    plan = lt.plan_reconcile({"l1": _loan(hk_task_id="t1", due=None)}, [_task()])
+    plan = _plan({"l1": _loan(hk_task_id="t1", due=None)}, [_task()])
     assert plan.deletes == [lt.DeleteTaskOp("t1")]
     assert plan.forgets == [lt.ForgetTaskOp("l1", disable=False)]
-    plan = lt.plan_reconcile({"l1": _loan(hk_task_id="t1", add_task=False)}, [_task()])
+    plan = _plan({"l1": _loan(hk_task_id="t1", add_task=False)}, [_task()])
     assert plan.deletes == [lt.DeleteTaskOp("t1")]
 
 
 def test_missing_task_is_added_again() -> None:
-    plan = lt.plan_reconcile({"l1": _loan(hk_task_id="t9")}, [])
+    plan = _plan({"l1": _loan(hk_task_id="t9")}, [])
     assert plan.adds == [lt.AddTaskOp("l1")] and plan.forgets == []
-    plan = lt.plan_reconcile({"l1": _loan(hk_task_id="t9", add_task=False)}, [])
+    plan = _plan({"l1": _loan(hk_task_id="t9", add_task=False)}, [])
     assert plan.forgets == [lt.ForgetTaskOp("l1", disable=False)]
     assert plan.adds == []
     returned = _loan(hk_task_id="t9", returned="2026-10-05")
-    assert lt.plan_reconcile({"l1": returned}, []).forgets == [
-        lt.ForgetTaskOp("l1", disable=False)
-    ]
+    assert _plan({"l1": returned}, []).forgets == [lt.ForgetTaskOp("l1", disable=False)]
 
 
 def test_returned_loan_completes_its_task() -> None:
     loans = {"l1": _loan(hk_task_id="t1", returned="2026-10-05")}
-    plan = lt.plan_reconcile(loans, [_task()])
+    plan = _plan(loans, [_task()])
     assert plan.completes == [lt.CompleteTaskOp("t1")]
     done = _task(next_due=None, last_completed="x")
-    assert lt.plan_reconcile(loans, [done]).empty
+    assert _plan(loans, [done]).empty
     unbound = {"l1": _loan(returned="2026-10-05")}
-    plan = lt.plan_reconcile(unbound, [_task()])
+    plan = _plan(unbound, [_task()])
     assert plan.binds == [lt.BindTaskOp("l1", "t1")]
     assert plan.completes == [lt.CompleteTaskOp("t1")]
-    assert lt.plan_reconcile(unbound, []).empty
+    assert _plan(unbound, []).empty
 
 
 def test_orphan_tasks_are_deleted() -> None:
-    plan = lt.plan_reconcile({}, [_task("t1", "gone"), _task("t2", None)])
+    plan = _plan({}, [_task("t1", "gone"), _task("t2", None)])
     assert plan.deletes == [lt.DeleteTaskOp("t1")]
-    assert lt.plan_reconcile({}, [{"source": {}}]).empty
+    assert _plan({}, [{"source": {}}]).empty
 
 
 def test_tasks_with_no_id_are_left_alone() -> None:
     no_id = _task()
     del no_id["id"]
     for task in (no_id, _task("")):
-        assert lt.plan_reconcile({}, [task]).empty
-        plan = lt.plan_reconcile({"l1": _loan()}, [task])
+        assert _plan({}, [task]).empty
+        plan = _plan({"l1": _loan()}, [task])
         assert plan.adds == [lt.AddTaskOp("l1")] and plan.binds == []
+
+
+@pytest.mark.parametrize(
+    "managed_by", [None, "x", {}, {"config_entry_id": "e0"}, {"config_entry_id": None}]
+)
+def test_a_task_that_this_entry_did_not_make_is_left_alone(managed_by) -> None:
+    foreign = _task(managed_by=managed_by)
+    assert _plan({}, [foreign]).empty
+    assert _plan({"l1": _loan(returned="2026-10-05")}, [foreign]).empty
+    plan = _plan({"l1": _loan()}, [foreign])
+    assert plan.adds == [lt.AddTaskOp("l1")] and plan.binds == []
+    # The link counts, also if another entry made the task, such as the entry
+    # before the user removed and added the library.
+    plan = _plan({"l1": _loan(hk_task_id="t1", returned="2026-10-05")}, [foreign])
+    assert plan.completes == [lt.CompleteTaskOp("t1")]
+
+
+def test_only_an_open_task_is_bound() -> None:
+    done = _task(next_due=None, last_completed="x")
+    plan = _plan({"l1": _loan()}, [done])
+    assert plan.adds == [lt.AddTaskOp("l1")]
+    assert plan.binds == [] and plan.returns == []
+    plan = _plan({"l1": _loan()}, [done, _task("t2")])
+    assert plan.binds == [lt.BindTaskOp("l1", "t2")] and plan.adds == []
+    # An older document can have the id of a task that is gone.
+    plan = _plan({"l1": _loan(hk_task_id="t0")}, [_task("t2")])
+    assert plan.binds == [lt.BindTaskOp("l1", "t2")] and plan.adds == []
+
+
+def test_an_event_counts_only_for_the_linked_task() -> None:
+    event = {"task_id": "t1", "source": _task()["source"]}
+    loans = {"l1": _loan(hk_task_id="t1")}
+    assert lt.loan_to_return(loans, event) == "l1"
+    assert lt.loan_without_task(loans, event) == "l1"
+    for find in (lt.loan_to_return, lt.loan_without_task):
+        assert find(loans, {**event, "task_id": "t2"}) is None
+        assert find(loans, {**event, "source": {}}) is None
+        assert find({}, event) is None
+        assert find({"l1": _loan()}, event) is None
+        assert find({"l1": _loan()}, {**event, "task_id": None}) is None
+        closed = _loan(hk_task_id="t1", returned="2026-10-05")
+        assert find({"l1": closed}, event) is None
+    # The library itself deletes the task of a loan that wants none.
+    unwanted = {"l1": _loan(hk_task_id="t1", due=None)}
+    assert lt.loan_without_task(unwanted, event) is None
+    assert lt.loan_to_return(unwanted, event) == "l1"
 
 
 def test_plan_empty_flag() -> None:
