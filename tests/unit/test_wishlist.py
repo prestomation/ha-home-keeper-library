@@ -366,3 +366,20 @@ def test_plan_flags() -> None:
         ("drop_orphans", w.DropOrphanOp(LIST, "u")),
     ):
         assert not w.SyncPlan(**{field: [op]}).empty, field
+
+
+def test_a_problem_with_1_book_does_not_stop_the_other_ones() -> None:
+    state = _state()
+    second = m.clone(state["books"]["dune"])
+    second["wishlist"]["person_id"] = "q"
+    state["books"]["emma"] = {**second, "id": "emma"}
+    third = m.clone(second)
+    third["wishlist"]["buy"] = False
+    state["books"]["a"] = {**third, "id": "a"}
+    state["people"]["q"] = {"wishlist_todo": "todo.q"}
+    plan = _plan(state, {LIST: None, "todo.q": []})
+    assert [op.book_id for op in plan.adds] == ["emma"]
+    state["books"]["emma"]["wishlist"].update(todo_entity="todo.q", todo_uid="u")
+    unbinds = [w.UnbindOp("gone", "x"), w.UnbindOp("emma", "u")]
+    w.apply_plan(state, w.SyncPlan(unbinds=unbinds))
+    assert state["todo_orphans"] == [{"entity_id": "todo.q", "uid": "u"}]
