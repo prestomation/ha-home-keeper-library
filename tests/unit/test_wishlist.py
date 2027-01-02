@@ -342,12 +342,11 @@ def test_a_late_item_that_does_not_come_is_added_again() -> None:
     plan = _plan(state, {LIST: []})
     assert plan.empty
     plan = _plan(state, {LIST: []}, now=w.ABSENT_SECONDS, absent=plan.absent)
-    assert plan.unbinds == [w.UnbindOp("dune")]
+    again = w.AddOp("dune", LIST, "Dune by Frank Herbert")
+    assert plan.adds == [again] and w.begin_add(state, plan, again)
     assert w.apply_plan(state, plan) == []
     entry = state["books"]["dune"]["wishlist"]
-    assert entry["buy"] is True and entry["todo_entity"] is None
-    assert "todo_late" not in entry and "todo_summary" not in entry
-    assert [op.book_id for op in _plan(state, {LIST: []}).adds] == ["dune"]
+    assert entry["buy"] is True and "todo_late" not in entry
     # The item can still come after that time. It is the item of the book then.
     found = _plan(state, {LIST: [_item("u", "Old title")]})
     assert found.find_orphans == [w.FindOrphanOp(LIST, "Old title", "u")]
@@ -479,3 +478,193 @@ def test_a_late_item_does_not_take_the_item_of_another_book() -> None:
     w.apply_plan(state, plan)
     plan = _plan(state, {LIST: [_item("u", "x")]})
     assert plan.binds == [w.BindOp("other", LIST, "u")]
+
+
+def _two(**entry) -> dict:
+    """2 books with an item, u1 and u2."""
+    state = _state(todo_entity=LIST, todo_uid="u1", **entry)
+    emma = m.build_book({"title": "Emma"}, now=NOW)
+    wish = m.build_wishlist("p", buy=True, now=NOW)
+    wish |= {"todo_entity": LIST, "todo_uid": "u2"}
+    state["books"]["emma"] = {**emma, "id": "emma", "wishlist": wish}
+    return state
+
+
+U1, U2 = (LIST, "u1"), (LIST, "u2")
+MILK = _item("milk", "Milk")
+
+
+class _Runs:
+    """Plans and writes, and keeps what the next plan needs."""
+
+    def __init__(self, state: dict) -> None:
+        self.state = state
+        self.plan = w.SyncPlan()
+
+    def __call__(self, now: float, items, answers=None) -> w.SyncPlan:
+        last = self.plan
+        self.plan = w.plan_sync(
+            self.state,
+            {LIST: items},
+            now=now,
+            absent=last.absent,
+            shown=last.shown,
+            read=last.read,
+            answers=answers,
+        )
+        for add in self.plan.adds:
+            assert w.begin_add(self.state, self.plan, add)
+        w.apply_plan(self.state, self.plan)
+        return self.plan
+
+    def wish(self, book_id: str) -> dict:
+        return self.state["books"][book_id]["wishlist"]
+
+
+def _lost(*later) -> _Runs:
+    """2 items that were away for the whole time, with the question for the user."""
+    runs = _Runs(_two())
+    runs(0.0, [_item("u1"), _item("u2", "Emma"), MILK])
+    plan = runs(10.0, [*later])
+    assert plan.marks == [w.MarkOp("dune", True), w.MarkOp("emma", True)]
+    assert not plan.empty and plan.ask == set()
+    plan = runs(609.0, [*later])
+    assert plan.empty and plan.ask == set()
+    plan = runs(610.0, [*later])
+    assert plan.empty and plan.ask == {U1, U2}
+    return runs
+
+
+def test_2_items_that_go_with_all_others_need_an_answer() -> None:
+    # An item that came after the loss is no proof.
+    runs = _lost(_item("new", "Bread"))
+    assert runs.wish("dune")["buy"] and runs.wish("emma")["buy"]
+    runs(620.0, [], {U1: True, U2: True})
+    assert not runs.wish("dune")["buy"] and not runs.wish("emma")["buy"]
+    assert "todo_gone" not in runs.wish("dune")
+
+
+def test_2_items_that_go_while_another_one_stays_are_gone() -> None:
+    runs = _Runs(_two())
+    runs(0.0, [_item("u1"), _item("u2", "Emma"), MILK])
+    assert runs(10.0, [MILK]).empty and runs(609.0, [MILK]).empty
+    plan = runs(610.0, [MILK])
+    assert [op.buy_off for op in plan.unbinds] == [True, True] and plan.ask == set()
+
+
+def test_each_missing_item_keeps_its_own_proof() -> None:
+    """Milk was on the list with u1, but it came back before u2 went."""
+    runs = _Runs(_two())
+    runs(0.0, [_item("u1"), _item("u2", "Emma")])
+    plan = runs(10.0, [_item("u2", "Emma"), MILK])
+    assert plan.marks == [] and plan.shown == {U1: {"u2"}}
+    plan = runs(20.0, [MILK])
+    assert plan.shown == {U1: set(), U2: {"milk"}}
+    # 1 item has no proof, so both wait.
+    assert [op.book_id for op in plan.marks] == ["dune", "emma"]
+
+
+def test_a_list_that_cannot_be_read_keeps_the_proof() -> None:
+    runs = _Runs(_two())
+    runs(0.0, [_item("u1"), _item("u2", "Emma"), MILK])
+    runs(10.0, [MILK])
+    plan = runs(20.0, None)
+    assert plan.shown == {U1: {"milk"}, U2: {"milk"}} and plan.read == {LIST: {"milk"}}
+    assert plan.absent == {}
+    assert runs(30.0, [MILK]).marks == []
+
+
+def test_an_item_with_no_uid_is_proof() -> None:
+    runs = _Runs(_two())
+    bread = {"summary": "Bread", "status": "needs_action"}
+    runs(0.0, [_item("u1"), _item("u2", "Emma"), bread])
+    assert runs(10.0, [bread]).shown == {U1: {"Bread"}, U2: {"Bread"}}
+
+
+def test_an_orphan_that_is_gone_counts_too() -> None:
+    state = _state(todo_entity=LIST, todo_uid="u1")
+    for row in (
+        {"entity_id": LIST, "uid": "old"},
+        {"entity_id": LIST, "uid": None, "summary": "Old"},
+    ):
+        state["todo_orphans"] = [row]
+        assert _plan(state, {LIST: []}).marks == [w.MarkOp("dune", True)]
+    state["todo_orphans"] = [{"entity_id": LIST, "uid": "old"}]
+    done = [_item("old", "Old", done=True)]
+    assert _plan(state, {LIST: done}).marks == []
+
+
+def test_a_mark_stays_when_the_other_item_comes_back() -> None:
+    runs = _lost()
+    items = [_item("u2", "Emma"), MILK]
+    assert runs(620.0, items).marks == [w.MarkOp("emma", False)]
+    assert "todo_gone" not in runs.wish("emma")
+    plan = runs(9000.0, items)
+    assert plan.empty and plan.ask == {U1}
+    runs(9001.0, [*items, _item("u1")])
+    assert "todo_gone" not in runs.wish("dune") and runs.wish("dune")["buy"]
+
+
+def test_an_answer_needs_the_mark_and_a_missing_item() -> None:
+    runs = _Runs(_two())
+    runs(0.0, [_item("u1"), _item("u2", "Emma"), MILK])
+    assert runs(10.0, [_item("u2", "Emma"), MILK], {U1: True, U2: True}).empty
+
+
+def test_put_back_makes_1_item_for_each_book() -> None:
+    runs = _lost()
+    plan = runs(620.0, [], {U1: False, U2: False})
+    assert plan.adds == [
+        w.AddOp("dune", LIST, "Dune by Frank Herbert", ("u1",)),
+        w.AddOp("emma", LIST, "Emma", ("u2",)),
+    ]
+    # The new items are not there. The list can still be empty by mistake.
+    plan = runs(5000.0, [])
+    assert plan.empty and plan.ask == set()
+    assert w.marked_items(runs.state) == {}
+    new = [_item("n1"), _item("n2", "Emma")]
+    plan = runs(5010.0, new)
+    assert plan.binds[0] == w.BindOp("dune", LIST, "n1", ("u1",))
+    assert "todo_gone" not in runs.wish("dune")
+    # An old item comes back, so the book has 2. A completed one stays.
+    plan = runs(5020.0, [*new, _item("u1"), _item("u2", "Emma", done=True)])
+    assert plan.removes == [w.RemoveOp(LIST, "u1")]
+    assert runs.wish("dune")["todo_replaces"] == ["u1"]
+
+
+def test_an_item_that_no_read_found_comes_again_after_a_day() -> None:
+    runs = _Runs(_two(todo_gone=True))
+    runs.wish("dune").update(todo_uid=None, todo_summary="Old title")
+    day = w.UNSEEN_SECONDS
+    runs(0.0, [])
+    assert runs(day - 1, []).adds == []
+    assert runs(day, []).adds == [w.AddOp("dune", LIST, "Dune by Frank Herbert")]
+
+
+def test_another_item_with_the_same_text_takes_the_place() -> None:
+    """A person adds the book to the list again, or the list gives it another uid."""
+    state = _two()
+    plan = _plan(state, {LIST: [_item("n1"), _item("u2", "Emma")]})
+    assert plan.binds == [w.BindOp("dune", LIST, "n1", ("u1",))]
+    # Not the earlier item of a book, and not an item of another book.
+    state["books"]["emma"]["wishlist"]["todo_replaces"] = ["n1"]
+    assert _plan(state, {LIST: [_item("n1"), _item("u2", "Emma")]}).binds == []
+
+
+def test_the_earlier_items_have_a_limit() -> None:
+    old = ["a", "b", "c", "d", "e"]
+    state = _state(todo_entity=LIST, todo_uid="u1", todo_replaces=old)
+    plan = _plan(state, {LIST: [_item("n1")]})
+    assert plan.binds[0].replaces == ("b", "c", "d", "e", "u1")
+
+
+def test_lists_to_refresh() -> None:
+    absent = {U1: 0.0, ("todo.x", "u"): 1.0, ("todo.y", "u"): 0.0}
+    lists = w.lists_to_refresh(absent, now=w.ABSENT_SECONDS, asked={("todo.y", "u")})
+    assert lists == {LIST}
+
+
+def test_marked_items() -> None:
+    state = _two(todo_gone=True)
+    assert w.marked_items(state) == {U1: "Dune by Frank Herbert"}
+    assert w.marked_items(state, "{title}, {author}") == {U1: "Dune, Frank Herbert"}

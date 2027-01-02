@@ -37,6 +37,9 @@ true if the old list is gone. If a list gets a new entity ID, the library follow
 - When **Buy** turns off or the book leaves the wishlist, the library removes the item.
 - If an item is gone from the list for 10 minutes, **Buy** turns off. Set **Buy** again to
   put the item back.
+- If 2 or more books are gone at once and the list shows no earlier item, the list can
+  have a fault. **Buy** then stays on, and **Settings → Repairs** asks an admin what to do.
+  Select **Turn off Buy** or **Put them back**.
 - If the list refuses to remove an item, the library tries again later.
 - The library never changes a completed item.
 

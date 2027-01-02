@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper on liian vanha",
       "description": "Kirjasto-välilehti ja lainatehtävät vaativat Home Keeperin version {version} tai uudemman. Kortti, entiteetit ja palvelut toimivat nyt. Päivitä Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Kirjoja on kadonnut listalta {list}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Kirjoja on kadonnut listalta {list}",
+            "description": "Nämä kirjat eivät ole enää tehtävälistalla {list}:\n\n{books}\n\nOstitko tai poistitko ne?\n\nVoit myös poistaa valinnan ”Osta” käytöstä Home Keeper Libraryssa tai lisätä kohteet listalle uudelleen. Tämä kysymys poistuu silloin.",
+            "menu_options": {
+              "buy_off": "Poista ”Osta” käytöstä",
+              "put_back": "Palauta ne listalle"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

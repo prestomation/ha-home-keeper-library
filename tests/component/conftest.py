@@ -139,6 +139,10 @@ def coordinator(entry: Any) -> Any:
 async def todo_list(hass) -> str:
     """An in-memory to-do list from the fake ``fake_todo`` integration."""
     from ha_harness import MockConfigEntry
+    from homeassistant.setup import async_setup_component
+
+    # The sync uses its action ``update_entity``.
+    assert await async_setup_component(hass, "homeassistant", {})
 
     entry = MockConfigEntry(domain="fake_todo", title="Books")
     entry.add_to_hass(hass)

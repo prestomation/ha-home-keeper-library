@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper is te oud",
       "description": "Het tabblad Bibliotheek en de uitleentaken hebben Home Keeper versie {version} of nieuwer nodig. De kaart, de entiteiten en de diensten werken nu. Werk Home Keeper bij."
+    },
+    "wishlist_books_gone": {
+      "title": "Er zijn boeken verdwenen van {list}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Er zijn boeken verdwenen van {list}",
+            "description": "Deze boeken staan niet meer op de takenlijst {list}:\n\n{books}\n\nHeb je ze gekocht of verwijderd?\n\nJe kunt ook 'Kopen' uitschakelen in Home Keeper Library of de items opnieuw aan de lijst toevoegen. Deze vraag verdwijnt dan.",
+            "menu_options": {
+              "buy_off": "'Kopen' uitschakelen",
+              "put_back": "Terugzetten op de lijst"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

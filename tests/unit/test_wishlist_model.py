@@ -1,8 +1,11 @@
 """A model test of the wishlist sync: the real planner against simple to-do lists.
 
-The lists load late, lose their items for some minutes, refuse calls, do not answer,
-get another entity id and go away. Hypothesis mixes these with the steps of a user,
-also during a pass.
+The lists load late, lose their items for minutes or days, give an old answer, refuse
+calls, do not answer, get another entity id and go away. Hypothesis mixes these with
+the steps of a user, also during a pass.
+
+Known limit: the sync forgets an item that no book wants and that is gone. If a list
+shows it again after that, it stays on the list.
 ``_sync`` does the work of ``wishlist_sync.py``.
 """
 
@@ -43,6 +46,10 @@ class TodoList:
         # The same for the next call only, and its item is lost.
         self.loses_one = False
         self.arriving: list[dict[str, Any]] = []
+        # The uids of items that the list does not show, and an old answer that it
+        # gives until someone asks it to read its server again.
+        self.hidden: set[str] = set()
+        self.memory: list[dict[str, Any]] | None = None
 
     def arrive(self) -> None:
         self.items += self.arriving
@@ -51,7 +58,12 @@ class TodoList:
     def read(self) -> list[dict[str, Any]] | None:
         if self.silent:
             return None
-        return [] if self.empty else m.clone(self.items)
+        if self.memory is not None:
+            return m.clone(self.memory)
+        return [] if self.empty else self.visible()
+
+    def visible(self) -> list[dict[str, Any]]:
+        return m.clone([item for item in self.items if item["uid"] not in self.hidden])
 
     def is_healthy(self) -> bool:
         return not (self.empty or self.silent or self.refuses)
@@ -60,6 +72,7 @@ class TodoList:
         self.empty = self.silent = self.refuses = self.times_out = self.loses_one = (
             False
         )
+        self.hidden, self.memory = set(), None
         self.arrive()
 
 
@@ -74,7 +87,7 @@ class Wishlist(RuleBasedStateMachine):
         super().__init__()
         self.now = 0.0
         self.ids = 0
-        self.absent: dict[tuple[str, str], float] = {}
+        self._forget()
         self.lists = {"todo.l0": TodoList(), "todo.l1": TodoList()}
         self.state = m.empty_state()
         for book_id, title in TITLES.items():
@@ -97,6 +110,14 @@ class Wishlist(RuleBasedStateMachine):
 
     # ── The sync of ``wishlist_sync.py`` ─────────────────────────────────────
 
+    def _forget(self) -> None:
+        """A start of the library. None of this is in the document."""
+        self.absent: dict[tuple[str, str], float] = {}
+        self.shown: dict[tuple[str, str], set[str]] = {}
+        self.seen: dict[str, set[str]] = {}
+        self.ask: set[tuple[str, str]] = set()
+        self.answers: dict[tuple[str, str], bool] = {}
+
     def _wait_for_an_answer(self) -> None:
         """A user can change something while a call runs."""
         if self.during is not None and self.during_in == 0:
@@ -109,7 +130,7 @@ class Wishlist(RuleBasedStateMachine):
         try:
             self._run()
         except Stopped:
-            self.absent = {}
+            self._forget()
             self._run()
         self._check()
 
@@ -118,15 +139,29 @@ class Wishlist(RuleBasedStateMachine):
         step = p.Next.PASS
         while step is p.Next.PASS:
             self.passes.begin()
+            refresh = w.lists_to_refresh(self.absent, now=self.now, asked=self.ask)
+            for name in refresh | {name for name, _ in self.answers}:
+                if name in self.lists:
+                    self.lists[name].memory = None
             lists = {
                 name: self.lists[name].read() if name in self.lists else None
                 for name in w.lists_to_read(self.state)
             }
             self._wait_for_an_answer()
-            plan = w.plan_sync(self.state, lists, now=self.now, absent=self.absent)
-            self.absent = plan.absent
+            answers, self.answers = self.answers, {}
+            plan = w.plan_sync(
+                self.state,
+                lists,
+                now=self.now,
+                absent=self.absent,
+                shown=self.shown,
+                read=self.seen,
+                answers=answers,
+            )
+            self.absent, self.shown, self.seen = plan.absent, plan.shown, plan.read
             plan.keep([op for op in plan.calls(self.lists) if self._call(plan, op)])
             w.apply_plan(self.state, plan)
+            self.ask = (self.ask | plan.ask) & w.marked_items(self.state).keys()
             step = self.passes.end(p.PassResult(changed=not plan.empty))
         assert step is p.Next.NOTHING
 
@@ -137,6 +172,7 @@ class Wishlist(RuleBasedStateMachine):
         todo = self.lists.get(op.entity_id)
         if todo is None or todo.silent or todo.refuses:
             return False
+        todo.memory = None
         if isinstance(op, w.RemoveOp):
             todo.items = [item for item in todo.items if item["uid"] != op.uid]
             return True
@@ -180,9 +216,13 @@ class Wishlist(RuleBasedStateMachine):
         for todo in self.lists.values():
             todo.heal()
         self._sync()
-        for _ in range(2):
-            self.now += w.ABSENT_SECONDS
+        # An item that no read found can come again after a day. The sync then looks for
+        # the earlier one for some time.
+        short = [w.ABSENT_SECONDS] * 2
+        for seconds in (*short, w.UNSEEN_SECONDS, *short):
+            self.now += seconds
             self._sync()
+        assert not self.ask, "a list that works needs no question"
 
     # ── The steps of a user ──────────────────────────────────────────────────
 
@@ -296,7 +336,7 @@ class Wishlist(RuleBasedStateMachine):
             (name, todo, item)
             for name, todo in sorted(self.lists.items())
             for item in todo.items
-            if item != MILK
+            if item["summary"] != "Milk"
         ]
         if not rows:
             return None
@@ -374,7 +414,11 @@ class Wishlist(RuleBasedStateMachine):
     def an_item_goes_away_before_a_read_finds_it(
         self, book_id: str, index: int
     ) -> None:
-        """Another user deletes the new item at once. The book does not wait for it."""
+        """Another user deletes the new item at once. The book does not wait for it.
+
+        If other items of ours are also gone at that time, nothing says that the list
+        works. Then the book goes on the list again.
+        """
         self._wait()
         if self.state["books"][book_id]["wishlist"] is not None:
             return
@@ -384,12 +428,17 @@ class Wishlist(RuleBasedStateMachine):
             return
         todo = self.lists[name]
         before = list(todo.items)
+        alone = not any(
+            book["wishlist"] and book["wishlist"]["todo_entity"] == name
+            for book in self.state["books"].values()
+        )
         todo.empty = True
         self.wish(book_id, person_id, True, False)
         todo.items = before
         todo.empty = False
         self._sync()
-        self.expected[book_id] = (False, False)
+        if alone:
+            self.expected[book_id] = (False, False)
         self.now += w.ABSENT_SECONDS
         self._sync()
 
@@ -471,9 +520,120 @@ class Wishlist(RuleBasedStateMachine):
                 self.now += w.ABSENT_SECONDS * 0.6
                 self._sync()
 
+    @precondition(lambda self: self.lists)
+    @rule(
+        index=PICK,
+        times=st.sampled_from([3, 300]),
+        milk=st.booleans(),
+        restarts=st.booleans(),
+        some=st.booleans(),
+        then=st.sampled_from(
+            ["nothing", "buy_off", "put_back", "put_back_removed", "leave", "by_hand"]
+        ),
+        hides_new=st.booleans(),
+    )
+    def a_list_loses_2_items_for_a_long_time(
+        self,
+        index: int,
+        times: int,
+        milk: bool,
+        restarts: bool,
+        some: bool,
+        then: str,
+        hides_new: bool,
+    ) -> None:
+        """Nothing says that the answer is wrong. Only an answer turns Buy off."""
+        self._wait()
+        name = sorted(self.lists)[index % len(self.lists)]
+        todo = self.lists[name]
+        ours = {
+            book["wishlist"]["todo_uid"]: book_id
+            for book_id, book in sorted(self.state["books"].items())
+            if book["wishlist"] and book["wishlist"]["todo_entity"] == name
+        }
+        if len(ours) < 2:
+            return
+        todo.hidden = {item["uid"] for item in todo.items}
+        self._sync()
+        if milk:
+            # A list that lost its items can still take new ones.
+            todo.items.append({**MILK, "uid": self._new_id("milk")})
+        if restarts:
+            self._forget()
+        if some:
+            # 1 item comes back. That does not say what happened to the other ones.
+            todo.hidden.discard(min(ours))
+        for _ in range(3):
+            self._sync()
+            self.now += w.ABSENT_SECONDS * times / 3
+        self._sync()
+        gone = {uid: book_id for uid, book_id in ours.items() if uid in todo.hidden}
+        assert self.ask == {(name, uid) for uid in gone}
+        removed = then in ("buy_off", "put_back_removed")
+        if removed:
+            todo.items = [item for item in todo.items if item["uid"] not in gone]
+        if then == "leave":
+            uid = min(gone)
+            todo.items = [item for item in todo.items if item["uid"] != uid]
+            self._leave(gone[uid])
+        elif then == "by_hand":
+            for uid, book_id in gone.items():
+                text = {"uid": f"new {uid}", "summary": TITLES[book_id]}
+                todo.items.append({**MILK, **text})
+            self._sync()
+            assert not self.ask
+        elif then != "nothing":
+            self.answers = dict.fromkeys(self.ask, then == "buy_off")
+            if then == "buy_off":
+                for book_id in gone.values():
+                    self.expected[book_id] = (False, False)
+            todo.empty = hides_new
+            self._sync()
+            assert not self.ask
+        for _ in range(4):
+            self._sync()
+            self.now += w.ABSENT_SECONDS
+        self.each_list_has_what_to_buy()
+
+    @precondition(lambda self: self.lists)
+    @rule(index=PICK, answer=st.booleans())
+    def an_answer_comes_when_the_list_works_again(
+        self, index: int, answer: bool
+    ) -> None:
+        """An answer is only for an item that is still gone."""
+        self._wait()
+        name = sorted(self.lists)[index % len(self.lists)]
+        todo = self.lists[name]
+        todo.hidden = {item["uid"] for item in todo.items}
+        bought = [b for b in self.state["books"].values() if b["wishlist"]]
+        if [b["wishlist"]["todo_entity"] for b in bought].count(name) < 2:
+            todo.hidden = set()
+            return
+        for _ in range(2):
+            self._sync()
+            self.now += w.ABSENT_SECONDS
+        # The entity still has the old answer in its memory.
+        todo.memory, todo.hidden = todo.visible(), set()
+        self.answers = dict.fromkeys(self.ask, answer)
+        assert self.answers
+        self._sync()
+        assert not self.ask
+
+    @rule(index=PICK)
+    def a_list_gives_an_old_answer(self, index: int) -> None:
+        """2 reads of 1 old answer do not say that an item is gone."""
+        if (picked := self._pick_item(index)) is None:
+            return
+        todo, item, _ = picked
+        todo.memory = [other for other in todo.items if other != item]
+        for _ in range(3):
+            self._sync()
+            self.now += w.ABSENT_SECONDS / 2
+        self._sync()
+
     @rule()
     def the_library_starts_again(self) -> None:
-        self.absent = {}
+        self._forget()
         self._sync()
 
     @precondition(lambda self: self.lists)
@@ -516,7 +676,7 @@ class Wishlist(RuleBasedStateMachine):
             shown = Counter(
                 item["summary"]
                 for item in todo.items
-                if item["status"] != "completed" and item != MILK
+                if item["status"] != "completed" and item["summary"] != "Milk"
             )
             assert shown == wanted
         for row in self.state["todo_orphans"]:

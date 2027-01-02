@@ -55,6 +55,9 @@ entities and the services still work. **Settings → Repairs** shows 1 of these 
 While the issue shows, the Library tab and the loan tasks are off. When Home Keeper is
 ready again, the issue goes away. The tab and the tasks then come back with no restart.
 
+Another issue is about the wishlist. **Books are gone from** a to-do list asks if **Buy** turns
+off for these books. See [Wishlist](../library/wishlist.md).
+
 ## Data
 
 The library is 1 JSON document in `.storage/home_keeper_library`. The covers are JPEG

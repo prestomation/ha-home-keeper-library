@@ -7,9 +7,17 @@ from datetime import timedelta
 
 import pytest
 from ha_harness import MockConfigEntry, async_capture_events, async_fire_time_changed
-from homeassistant.components.todo import DATA_COMPONENT, TodoItem, TodoItemStatus
+from homeassistant.components.todo import (
+    DATA_COMPONENT,
+    TodoItem,
+    TodoItemStatus,
+    TodoListEntity,
+)
+from homeassistant.core import Service
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.setup import async_setup_component
 
 BOB = "p_bob"
 WS = "home_keeper_library/"
@@ -25,6 +33,21 @@ def _open(hass, entity_id: str) -> list[str]:
         for item in _list(hass, entity_id).todo_items or []
         if item.status == TodoItemStatus.NEEDS_ACTION
     ]
+
+
+@pytest.fixture(autouse=True)
+def update_takes_time(request, monkeypatch) -> None:
+    """The clock goes on while a list reads its server, also if a test stops it."""
+    if "freezer" not in request.fixturenames:
+        return
+    freezer = request.getfixturevalue("freezer")
+    real = TodoListEntity.async_update_ha_state
+
+    async def update(self, force_refresh: bool = False) -> None:
+        freezer.tick(timedelta(milliseconds=1))
+        await real(self, force_refresh)
+
+    monkeypatch.setattr(TodoListEntity, "async_update_ha_state", update)
 
 
 async def _settle(hass) -> None:
@@ -408,3 +431,189 @@ async def test_a_stopped_sync_makes_no_call_and_no_change(
     assert sent == [] and store.revision == before
     assert [event.data["service"] for event in calls] == []
     assert sync._track is None, "it follows no list"
+
+
+@pytest.fixture
+async def lost(hass, emma, call, todo_list, freezer):
+    """The list loses its 2 items by mistake. Return them and the wishlists."""
+    book = (await call("add_book", {"title": "Dune *1*", "lookup": False}))["book"]
+    data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+    await call("add_to_wishlist", data)
+    await _settle(hass)
+    items = list(_list(hass, todo_list).todo_items)
+    assert len(items) == 2
+    await _set_items(hass, todo_list, [])
+    await _sweep(hass, freezer)
+    return items
+
+
+def _issues(hass) -> list[ir.IssueEntry]:
+    issues = ir.async_get(hass).issues.values()
+    return [i for i in issues if i.active and i.issue_id.startswith("wishlist_")]
+
+
+def _buy(setup_entry) -> dict[str, bool]:
+    books = setup_entry.runtime_data.store.state["books"].values()
+    return {book["title"]: book["wishlist"]["buy"] for book in books}
+
+
+@pytest.fixture
+async def question(hass, lost, hass_client):
+    """Open the question as an admin. The result sends 1 of the 2 answers."""
+    assert await async_setup_component(hass, "repairs", {})
+    client = await hass_client()
+    url = "/api/repairs/issues/fix"
+
+    async def ask():
+        (issue,) = _issues(hass)
+        data = {"handler": issue.domain, "issue_id": issue.issue_id}
+        menu = await (await client.post(url, json=data)).json()
+        assert menu["menu_options"] == ["buy_off", "put_back"]
+        assert menu["description_placeholders"] == issue.translation_placeholders
+
+        async def answer(option: str) -> None:
+            data = {"next_step_id": option}
+            reply = await client.post(f"{url}/{menu['flow_id']}", json=data)
+            assert (await reply.json())["type"] == "create_entry"
+            await _settle(hass)
+
+        return answer
+
+    return ask
+
+
+async def test_2_items_that_go_at_once_need_an_answer(
+    hass, setup_entry, lost, question, todo_list, freezer
+) -> None:
+    """Buy stays on until the user says something."""
+    await _sweep(hass, freezer, 15)
+    assert _buy(setup_entry) == {"Emma": True, "Dune *1*": True}
+    (issue,) = _issues(hass)
+    assert issue.is_fixable and issue.severity == ir.IssueSeverity.WARNING
+    assert issue.translation_placeholders == {
+        "list": "Books",
+        "books": "- Dune \\*1\\*\n- Emma",
+    }
+    updated = async_capture_events(hass, "home_keeper_library_book_updated")
+    answer = await question()
+    await answer("buy_off")
+    assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False}
+    assert len(updated) == 2 and _issues(hass) == []
+
+
+async def test_put_back_leaves_1_item_for_each_book(
+    hass, setup_entry, lost, question, todo_list, freezer
+) -> None:
+    answer = await question()
+    await answer("put_back")
+    assert sorted(_open(hass, todo_list)) == ["Dune *1*", "Emma"]
+    assert _issues(hass) == []
+    # The list shows its old items again.
+    new = list(_list(hass, todo_list).todo_items)
+    await _set_items(hass, todo_list, [*lost, *new])
+    assert _list(hass, todo_list).todo_items == new
+    assert _buy(setup_entry) == {"Emma": True, "Dune *1*": True}
+
+
+async def test_the_question_goes_when_the_items_come_back(
+    hass, setup_entry, lost, question, todo_list
+) -> None:
+    answer = await question()
+    await _set_items(hass, todo_list, lost)
+    assert _issues(hass) == []
+    # An answer to an old question changes nothing.
+    await answer("buy_off")
+    assert _buy(setup_entry) == {"Emma": True, "Dune *1*": True}
+
+
+async def test_an_answer_is_only_for_the_books_in_the_question(
+    hass, setup_entry, call, lost, question, todo_list, freezer
+) -> None:
+    (issue,) = _issues(hass)
+    answer = await question()
+    # The user also ignores the issue.
+    ir.async_ignore_issue(hass, issue.domain, issue.issue_id, True)
+    book = (await call("add_book", {"title": "Persuasion", "lookup": False}))["book"]
+    data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+    await call("add_to_wishlist", data)
+    await _settle(hass)
+    await _set_items(hass, todo_list, [])
+    await _sweep(hass, freezer)
+    (issue,) = _issues(hass)
+    assert issue.dismissed_version is None, "a new book asks again"
+    assert "Persuasion" in issue.translation_placeholders["books"]
+    await answer("buy_off")
+    assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False, "Persuasion": True}
+    (issue,) = _issues(hass)
+    assert issue.translation_placeholders["books"] == "- Persuasion"
+
+
+async def test_the_question_comes_back_after_a_restart(
+    hass, setup_entry, call, lost, freezer
+) -> None:
+    assert await hass.config_entries.async_unload(setup_entry.entry_id)
+    assert _issues(hass) == []
+    assert await hass.config_entries.async_setup(setup_entry.entry_id)
+    await _settle(hass)
+    assert _issues(hass) == []
+    await _sweep(hass, freezer)
+    assert len(_issues(hass)) == 1
+    # No book is on a wishlist, so no list is read.
+    for book_id in setup_entry.runtime_data.store.state["books"]:
+        await call("remove_from_wishlist", {"book_id": book_id})
+    await _sweep(hass, freezer)
+    await _sweep(hass, freezer)
+    assert _issues(hass) == []
+
+
+@pytest.mark.parametrize("problem", ["error", "no answer", "unavailable"])
+async def test_an_old_answer_of_the_list_is_no_proof(
+    hass, emma, todo_list, freezer, monkeypatch, problem
+) -> None:
+    """The list cannot ask its server, so nobody knows if the item is gone."""
+    entity = _list(hass, todo_list)
+
+    async def update(*_args) -> None:
+        if problem == "unavailable":
+            entity._attr_available = False
+            entity.async_write_ha_state()
+
+    with monkeypatch.context() as patch:
+        if problem == "error":
+            services = hass.services.async_services_internal()["homeassistant"]
+
+            async def fail(_call) -> None:
+                raise HomeAssistantError("The server is down")
+
+            broken = Service(fail, None, "homeassistant", "update_entity")
+            patch.setitem(services, "update_entity", broken)
+        elif problem == "unavailable":
+            patch.setattr(entity, "async_update", update, raising=False)
+        else:
+            patch.setattr(entity, "async_update_ha_state", update)
+        await _set_items(hass, todo_list, [])
+        for _ in range(3):
+            await _sweep(hass, freezer)
+        assert emma()["buy"] is True
+    entity._attr_available = True
+    entity.async_write_ha_state()
+    await _settle(hass)
+    for _ in range(3):
+        await _sweep(hass, freezer)
+    assert emma()["buy"] is False
+
+
+async def test_a_refresh_shows_the_item_again(
+    hass, emma, todo_list, freezer, monkeypatch
+) -> None:
+    """The entity reads its server only now and then. The wrong answer was short."""
+    entity = _list(hass, todo_list)
+    items = list(entity.todo_items)
+
+    async def update() -> None:
+        entity._attr_todo_items = items
+
+    monkeypatch.setattr(entity, "async_update", update, raising=False)
+    await _set_items(hass, todo_list, [])
+    await _sweep(hass, freezer)
+    assert emma()["buy"] is True and _open(hass, todo_list) == ["Emma"]

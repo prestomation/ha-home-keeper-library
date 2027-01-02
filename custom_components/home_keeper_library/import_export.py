@@ -119,6 +119,14 @@ EXCLUDED_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
             "todo_late",
             "whether that item can still come after a call with no answer",
         ),
+        (
+            "todo_gone",
+            "whether that item waits for an answer of the user of this install",
+        ),
+        (
+            "todo_replaces",
+            "the uids of the earlier items of the book, which only this install knows",
+        ),
     ),
 }
 

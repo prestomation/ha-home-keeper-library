@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper er for gammel",
       "description": "Fanen Bibliotek og utlånsoppgavene krever Home Keeper versjon {version} eller nyere. Kortet, entitetene og tjenestene virker nå. Oppdater Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Bøker er borte fra {list}",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Bøker er borte fra {list}",
+            "description": "Disse bøkene er ikke lenger på oppgavelisten {list}:\n\n{books}\n\nHar du kjøpt eller fjernet dem?\n\nDu kan også slå av «Kjøp» i Home Keeper Library eller legge elementene til på listen igjen. Da forsvinner dette spørsmålet.",
+            "menu_options": {
+              "buy_off": "Slå av «Kjøp»",
+              "put_back": "Legg dem tilbake på listen"
+            }
+          }
+        }
+      }
     }
   },
   "services": {
