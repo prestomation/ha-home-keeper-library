@@ -19,6 +19,7 @@ import {
   locationLabel,
   matchesSearch,
   normalizeState,
+  openingCount,
   personNames,
   pickRandom,
   progress,
@@ -231,9 +232,9 @@ export class HomeKeeperLibraryCard extends HTMLElement {
     const pid = this._person();
     const person = pid ? idx.person.get(pid) : undefined;
     const on = sectionsOn(this._config);
-    const owned = lib.books.filter((b) => b.owned).length;
+    const count = openingCount(lib.books);
     const title = this._config.title || t('card.title', { name: person?.name ?? '' });
-    const head = `<div class="head">${personDot(person)}<h2>${escapeHTML(title)}</h2><span class="muted small">${escapeHTML(tn('count.books', owned))}</span></div>`;
+    const head = `<div class="head">${personDot(person)}<h2>${escapeHTML(title)}</h2><span class="muted small">${escapeHTML(tn('count.books', count))}</span></div>`;
     if (!pid) {
       this._body.innerHTML = `${head}<div class="muted">${escapeHTML(t('card.no_person'))}</div>`;
       return;

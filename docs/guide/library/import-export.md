@@ -47,6 +47,12 @@ The library looks for each row in this order:
 A row that matches no book adds a new book. The library then reads Open Library for the
 details and the cover of each new book, after the import.
 
+## Books with no copy
+
+A Goodreads book gets a copy only if **Owned Copies** in the file is above 0, and Goodreads writes 0
+if you did not set it. The preview gives the number of books with no copy, and after the import
+**Show books** opens the list with all books.
+
 ## What a Goodreads row gives
 
 | Goodreads | Library |

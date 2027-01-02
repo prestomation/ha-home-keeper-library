@@ -94,6 +94,7 @@ button { font: inherit; color: inherit; }
 .hkl-toggle button { width: 40px; height: 32px; border: none; border-left: 1px solid var(--hkl-divider); background: var(--hkl-surface); display: flex; align-items: center; justify-content: center; color: var(--hkl-muted); cursor: pointer; }
 .hkl-toggle button:first-child { border-left: none; }
 .hkl-toggle button.on { background: var(--hkl-tonal); color: var(--hkl-tonal-ink); }
+.hkl-hidden { color: var(--hkl-muted); font-size: 13px; }
 .hkl-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 22px; }
 
 /* Covers */
