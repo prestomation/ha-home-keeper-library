@@ -239,10 +239,12 @@ export interface TabRoute {
   query: Record<string, string>;
 }
 
-/** The default value of each query key. A default value is left out of the URL. */
+/**
+ * The default value of each query key. A default value is left out of the URL. The
+ * default of `owned` depends on the library (`defaultOwned`), so its value stays.
+ */
 export const QUERY_DEFAULTS: Record<string, string> = {
   status: 'all',
-  owned: 'yes',
   sort: 'author',
   view: 'grid',
   tab: 'out',
@@ -381,8 +383,16 @@ function oneOf<T extends string>(value: string | undefined, allowed: readonly T[
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
-/** Read the book filters from a route query. An unknown value reads as the default. */
-export function readFilters(query: Record<string, string>): BookFilters {
+/** The `owned` filter with no value in the address: all books if the library owns none of them. */
+export function defaultOwned(books: Book[]): BookFilters['owned'] {
+  return books.length && !books.some((b) => b.owned) ? 'all' : 'yes';
+}
+
+/**
+ * Read the book filters from a route query. An unknown value reads as the default.
+ * *owned* is the `defaultOwned` of the library.
+ */
+export function readFilters(query: Record<string, string>, owned: BookFilters['owned'] = 'yes'): BookFilters {
   return {
     q: query.q ?? '',
     status: oneOf(query.status, STATUS_FILTERS, 'all'),
@@ -390,15 +400,15 @@ export function readFilters(query: Record<string, string>): BookFilters {
     shelf: query.shelf ?? '',
     reader: query.reader ?? '',
     subject: query.subject ?? '',
-    owned: oneOf(query.owned, ['yes', 'no', 'all'] as const, 'yes'),
+    owned: oneOf(query.owned, ['yes', 'no', 'all'] as const, owned),
     sort: oneOf(query.sort, SORT_KEYS, 'author'),
     view: oneOf(query.view, ['grid', 'rows'] as const, 'grid'),
   };
 }
 
 /** True if a filter other than sort, layout and the owned default narrows the list. */
-export function hasFilters(f: BookFilters): boolean {
-  return Boolean(f.q || f.room || f.shelf || f.reader || f.subject || f.status !== 'all' || f.owned !== 'yes');
+export function hasFilters(f: BookFilters, owned: BookFilters['owned'] = 'yes'): boolean {
+  return Boolean(f.q || f.room || f.shelf || f.reader || f.subject || f.status !== 'all' || f.owned !== owned);
 }
 
 /** The reading row of *personId* for *book*, or null. */
@@ -524,6 +534,11 @@ export function statusCounts(books: Book[], f: BookFilters, ctx: FilterContext):
     for (const s of STATUS_FILTERS) if (matchesStatus(book, s, ctx.me)) counts[s] += 1;
   }
   return counts;
+}
+
+/** The number of books that *f* hides only because they have no copy. */
+export function hiddenBooks(books: Book[], f: BookFilters, ctx: FilterContext): number {
+  return f.owned === 'yes' ? statusCounts(books, { ...f, owned: 'no' }, ctx)[f.status] : 0;
 }
 
 /** The sort key of an author name: the last word, then the full name. */

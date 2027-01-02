@@ -191,6 +191,7 @@ def test_apply_goodreads_import() -> None:
         "existing": 0,
         "new": 5,
         "title_match": 1,
+        "no_copy": 4,
         "reading_kept": 0,
     }
     assert [r["action"] for r in results] == [
@@ -279,6 +280,62 @@ def test_import_matches_and_keeps_reading() -> None:
     assert summary["read"] + summary["want"] + summary["dnf"] == 3
     assert summary["reading"] == 1 and summary["reading_kept"] == 0
     assert third["reading"]["p"][left["id"]]["private_notes"] == "Great\nbook\n\nMine"
+
+
+def _apply(state: dict, rows: list[dict]) -> tuple[dict, dict]:
+    new, counts, _, _ = cio.apply_import(
+        state,
+        rows,
+        person_id="p",
+        shelf_id=None,
+        import_notes=True,
+        replace_reading=False,
+        now=NOW,
+    )
+    return new, counts
+
+
+# A file as Goodreads writes it: a BOM, accents, a review with line breaks in quotes,
+# and "Owned Copies" 0 on each row.
+NO_COPY_GOODREADS = (
+    "\ufeffBook Id,Title,Author,My Rating,Exclusive Shelf,My Review,Owned Copies\r\n"
+    '1,Les Misérables,Victor Hugo,5,read,"Très long.\r\n\r\nVery ""good"".",0\r\n'
+    "2,Cien años de soledad,Gabriel García Márquez,0,currently-reading,,0\r\n"
+    "3,三体,刘慈欣,0,to-read,,0\r\n"
+)
+
+
+def test_import_counts_the_books_with_no_copy() -> None:
+    rows = cio.parse(NO_COPY_GOODREADS, "goodreads")
+    new, counts = _apply(m.empty_state(), rows)
+    books = {b["title"]: b for b in new["books"].values()}
+    assert set(books) == {"Les Misérables", "Cien años de soledad", "三体"}
+    assert books["Cien años de soledad"]["authors"] == ["Gabriel García Márquez"]
+    reading = new["reading"]["p"][books["Les Misérables"]["id"]]
+    assert reading["private_notes"] == 'Très long.\r\n\r\nVery "good".'
+    assert new["copies"] == {}
+    assert counts["new"] == counts["no_copy"] == 3 and counts["wishlist"] == 1
+
+
+def test_import_counts_each_book_with_no_copy_once() -> None:
+    header = "Title,Author,Owned Copies\n"
+    # 2 rows of 1 book. The 2nd row adds the copy, so the book has a copy.
+    rows = cio.parse(header + "Emma,Jane Austen,0\nEmma,Jane Austen,1\n", "goodreads")
+    assert _apply(m.empty_state(), rows)[1]["no_copy"] == 0
+    rows = cio.parse(header + "Emma,Jane Austen,0\nEmma,Jane Austen,0\n", "goodreads")
+    assert _apply(m.empty_state(), rows)[1]["no_copy"] == 1
+    # A stored copy counts, also if the file says 0.
+    owned, _ = _apply(
+        m.empty_state(), cio.parse(header + "Emma,Jane Austen,1\n", "goodreads")
+    )
+    assert _apply(owned, rows)[1]["no_copy"] == 0
+    # A row with an error is no book.
+    assert _apply(m.empty_state(), [cio.empty_row(1)])[1]["no_copy"] == 0
+
+
+def test_import_storygraph_counts_the_books_not_owned() -> None:
+    _, counts = _apply(m.empty_state(), cio.parse(STORYGRAPH, "storygraph"))
+    assert counts["new"] == 4 and counts["copies"] == 2 and counts["no_copy"] == 2
 
 
 def test_import_row_error_and_empty_person() -> None:
@@ -571,6 +628,14 @@ def test_library_round_trip(rows: list[dict]) -> None:
 
 
 @settings(max_examples=50, deadline=None)
+@given(st.lists(_library_row() | _goodreads_row(), max_size=6))
+def test_no_copy_is_the_number_of_imported_books_with_no_copy(rows: list[dict]) -> None:
+    """Each imported book has a copy after the import, or is in the count."""
+    new, counts = _apply(m.empty_state(), rows)
+    owned = {c["book_id"] for c in new["copies"].values()}
+    assert counts["no_copy"] == len(new["books"]) - len(owned)
+
+
 @given(
     st.lists(
         _library_row(),

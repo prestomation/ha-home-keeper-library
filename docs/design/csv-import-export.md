@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/csv_io.py
   - custom_components/home_keeper_library/frontend/src/tab-import.ts
 related: [store-models, open-library-covers, events-api]
-source_hash: 81be1561983a
+source_hash: a68b67d49f45
 ---
 
 # CSV import and export
@@ -42,6 +42,7 @@ runs as a dry run first, so the admin sees the counts before a write.
 2. `csv_io.apply_import` plans the import on a snapshot of the document in an executor
    job. It returns the planned document, the counts, 1 result for each row and the ids of
    the new books that need details.
+   `no_copy` counts the books of the file that have no copy after the import.
 3. With `dry_run: true` the service returns the counts and the first 200 row results.
    Else `LibraryStore.commit_import` writes the plan and fires `import_completed`, and
    the new books go to the lookup queue.
@@ -99,9 +100,10 @@ with the format and the date.
 ### Tab
 
 `tab-import.ts` is the Import dialog at `/import`: source, person, shelf for new books,
-file, preview table and counts, then **Import**. It reads the file in the browser and
-sends the text to `import_csv`. A new source, person or shelf starts a new preview, and the
-tab uses only the reply of the latest preview.
+file, preview table and counts, then **Import**. The preview and the result say how many
+books have no copy, and **Show books** opens the list with all books, the new ones first. It
+reads the file in the browser and sends the text to `import_csv`. A new source, person or
+shelf starts a new preview, and the tab uses only the reply of the latest preview.
 
 ## Trade-offs
 

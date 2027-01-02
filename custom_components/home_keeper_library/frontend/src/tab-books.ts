@@ -21,10 +21,12 @@ import {
   ADMIN_STATUS_FILTERS,
   allSubjects,
   buildPath,
+  defaultOwned,
   dueState,
   escapeHTML,
   filterBooks,
   hasFilters,
+  hiddenBooks,
   locationLabel,
   notOnOpenLibrary,
   olRecord,
@@ -139,12 +141,19 @@ function summaryLine(ctx: ViewCtx, f: BookFilters, count: number): string {
   if (f.owned === 'all') parts.push(t('filter.owned_all'));
   if (f.q) parts.push(`"${f.q}"`);
   const label = parts.filter(Boolean).join(' · ');
-  return `<div class="hkl-summary">${label ? `<span class="hkl-eyebrow">${escapeHTML(label)}</span>` : ''}<span class="hkl-badge">${escapeHTML(tn('count.books', count))}</span>${hasFilters(f) ? `<button class="hkl-link" data-act="clear-filters" data-k="clear">${escapeHTML(t('filter.clear'))}</button>` : ''}</div>`;
+  return `<div class="hkl-summary">${label ? `<span class="hkl-eyebrow">${escapeHTML(label)}</span>` : ''}<span class="hkl-badge">${escapeHTML(tn('count.books', count))}</span>${hasFilters(f, defaultOwned(ctx.lib.books)) ? `<button class="hkl-link" data-act="clear-filters" data-k="clear">${escapeHTML(t('filter.clear'))}</button>` : ''}</div>`;
+}
+
+/** The line that says how many books the Owned filter hides, with the link that shows them. */
+function hiddenLine(ctx: ViewCtx, count: number): string {
+  if (!count) return '';
+  const path = booksPath({ ...ctx.route.query, owned: 'all' });
+  return `<div class="hkl-hidden" data-k="hidden-books">${escapeHTML(tn('books.hidden', count))} <a href="${escapeHTML(href(path))}" data-act="nav" data-path="${escapeHTML(path)}" data-replace="1" data-k="show-all-books">${escapeHTML(t('books.show_all'))}</a></div>`;
 }
 
 /** The Books view. */
 export function renderBooks(ctx: ViewCtx): string {
-  const f = readFilters(ctx.route.query);
+  const f = readFilters(ctx.route.query, defaultOwned(ctx.lib.books));
   const fctx = { idx: ctx.idx, me: ctx.me };
   const books = filterBooks(ctx.lib.books, f, fctx);
   const counts = statusCounts(ctx.lib.books, f, fctx);
@@ -206,6 +215,7 @@ export function renderBooks(ctx: ViewCtx): string {
     </div>
   </div>
   ${summaryLine(ctx, f, books.length)}
+  ${hiddenLine(ctx, hiddenBooks(ctx.lib.books, f, fctx))}
   ${empty}${list}${more}
   <div class="hkl-legend"><span><span class="hkl-ring ring-read" aria-hidden="true"></span>${escapeHTML(t('status.read'))}</span><span><span class="hkl-ring ring-reading" aria-hidden="true"></span>${escapeHTML(t('status.reading'))}</span></div>`;
 }

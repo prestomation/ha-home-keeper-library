@@ -21,8 +21,10 @@ How the tab and the card work is in [frontend-tab-card](../../docs/design/fronte
   gone notice.
 - **The filters of a view are `;key=value` parameters on the last path segment**, as in
   `/books;q=le%20guin;status=read`. The Home Keeper host gives the tab only the path and
-  drops a `?query`. A default value is left out of the URL. `parseRoute` still reads a
-  `?query`, so an old link works.
+  drops a `?query`. A default value is left out of the URL, except `owned`, whose default
+  depends on the library. `parseRoute` still reads a `?query`, so an old link works.
+- **A default filter never hides books in silence.** The page says how many it hides, with a
+  link that shows them.
 - **A new URL segment keeps old URLs working.** A user can bookmark any tab URL.
 - Dialogs are not deep-linked. A dialog is a short-lived form on its page.
 

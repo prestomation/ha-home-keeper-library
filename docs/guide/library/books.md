@@ -18,12 +18,13 @@ also the ISBN, the series, the tags and the notes.
 | **Room** and **Shelf** | The books with a copy in that place |
 | **Read by** | The books that a person has read |
 | **Subject** | A subject from Open Library |
-| **Owned** | **Owned**, **Not owned** or **All books**. The default is **Owned**. |
+| **Owned** | **Owned**, **Not owned** or **All books**. The default is **Owned**, or **All books** if the library has no owned book. |
 | **Sort** | **Author**, **Title**, **Date added**, **Year published**, **My rating** |
 
 The status filters show the status of your own person. **Needs details** shows the books
 that have no details from Open Library yet. **Not owned** shows the books with no copy,
-such as library books that a person read, and the wishlist.
+such as library books that a person read, and the wishlist. If **Owned** hides books, a line
+above the list gives the number, and **Show all books** shows them.
 
 An admin also sees **Not on Open Library** if 1 or more books have this mark. It shows
 the books that Open Library does not have, with **Send to Open Library** and **Skip**

@@ -427,6 +427,7 @@ async def test_import_and_export(hass, setup_entry, call) -> None:
         "existing": 0,
         "new": 2,
         "title_match": 0,
+        "no_copy": 1,
     }
     assert dry["rows"][0] == {
         "line": 1,
@@ -448,6 +449,7 @@ async def test_import_and_export(hass, setup_entry, call) -> None:
             "shelf_id": shelf["id"],
         },
     )
+    assert real["counts"] == dry["counts"]
     assert real["counts"]["copies"] == 1 and real["truncated"] is False
     assert [row["action"] for row in real["rows"]] == ["new", "new"]
     assert done[0].data["books_added"] == 2 and done[0].data["person_id"] == BOB

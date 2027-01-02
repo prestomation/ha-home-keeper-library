@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import { test as base, expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { library, withWs } from '../ha-ws';
 
@@ -89,6 +90,29 @@ export function adminState(): Promise<Record<string, any>> {
 /** The whole `get_state` reply as Sam, who is not an admin. */
 export function userState(): Promise<Record<string, any>> {
   return withWs('user', (ws) => ws.call({ type: 'home_keeper_library/get_state' }));
+}
+
+/**
+ * A Goodreads export (made up) as Goodreads writes it: a BOM, accents, a review with line
+ * breaks in quotes, and "Owned Copies" 0 in each row.
+ */
+export const NO_COPY_CSV = resolve(__dirname, '../seed/goodreads_no_copies.csv');
+export const NO_COPY_TITLES = ["L'Été des hirondelles", 'Der Garten hinter der Brücke', 'Señales de niebla', '雨夜书店'];
+
+/** Delete the books of `NO_COPY_CSV`, after a test that imports them. */
+export async function deleteNoCopyBooks(): Promise<void> {
+  for (const book of (await adminState()).books) {
+    if (NO_COPY_TITLES.includes(book.title)) await library('delete_book', { book_id: book.id });
+  }
+}
+
+/** Import `NO_COPY_CSV` in the Import dialog, which must be open. */
+export async function importNoCopyBooks(tab: Locator): Promise<void> {
+  await tab.locator('[data-k="im-file"]').setInputFiles(NO_COPY_CSV);
+  await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books get no copy, because the file does not mark them as owned.', { timeout: 30_000 });
+  await tab.locator('[data-k="import-run"]').click();
+  await tab.locator('[data-k="confirm-ok"]').click();
+  await expect(tab.locator('[data-k="import-show"]')).toBeVisible({ timeout: 30_000 });
 }
 
 /** The Home Keeper tasks, as the library reads them. */

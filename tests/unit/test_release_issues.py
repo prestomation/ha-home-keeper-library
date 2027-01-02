@@ -540,7 +540,7 @@ def test_notes_are_byte_identical_to_the_awk_it_replaced(version):
 # recomputed: this is the list that decides whose issue gets closed, so a parser change
 # that quietly adds or drops one has to show up as a failing test, not a silent diff.
 # Add each number here when a CHANGELOG bullet gets its `(Fixes #N)`.
-_KNOWN_ISSUES: frozenset[int] = frozenset()
+_KNOWN_ISSUES: frozenset[int] = frozenset({105})
 
 
 def test_real_changelog_yields_exactly_the_known_issue_set():
