@@ -106,8 +106,8 @@ to [send](open-library-contribute.md). Each view is a free function over `ViewCt
 that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`, which keeps the focused field,
 unsaved text and the camera video, and waits for the end of a press (`dom.watchPress`). A listener
 reads `data-act`, `data-chg`, `data-input` and `data-form`. The dialogs of `tab-dialogs.ts` are a
-separate layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message
-at text that is no number. A save sends only the changed fields (`dom.isUnchanged`), each to its own record
+separate layer, which a data push does not clear. `dom.readNumber` shows a message at text that is
+no number. A save sends only the changed fields (`dom.isUnchanged`), each to its own record
 (`dom.recordOf`). A delete [asks first](confirm-dialog.md). A sheet of the scan cannot close.
 
 ### The card
