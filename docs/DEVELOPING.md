@@ -61,7 +61,7 @@ conventions behind them are in [`AGENTS.md`](../AGENTS.md) and
 | **Pinned actions and read-only tokens** | `tests/unit/test_ci_action_pins.py` | A third-party action that is not pinned in a job that can write. |
 | **HACS validation and hassfest** | `test.yml`, `hacs.yml` | Manifest, brand and repository problems that block an install. |
 | **Release consistency** | `release.yml` | A `manifest.json` version, `PANEL_VERSION` and CHANGELOG section that disagree. |
-| **Release publish gate** | `release.yml`, `tests/unit/test_ci_release_publish_gate.py` | A tag, a release or a docs deploy from a branch other than `main`, or from a dry run. |
+| **Release publish gate** | `release.yml`, `tests/unit/test_ci_release_publish_gate.py` | A tag, a release or a docs deploy from a branch other than `main` and `release/X.Y`, or from a dry run. |
 
 **After a release:** `notify-issues` in `release.yml` comments on each `(Fixes #N)` issue
 that the release names, and closes it on a stable release (`ci/release-issues.py`).

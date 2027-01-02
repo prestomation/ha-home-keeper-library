@@ -112,7 +112,8 @@ Run the workflow manually (Actions → Release → Run workflow). Select **notif
 and set **notify_version** to a past release, for example `0.1.0`. The job finds the
 same issue list and writes the plan to the run summary. It posts and closes nothing. A
 dry run never tags, publishes, or deploys. Only a push to `main`, or a dispatch on
-`main` with **notify_dry_run** cleared, does that.
+`main` with **notify_dry_run** cleared, does that. A [patch](#patch-release) branch
+`release/X.Y` can do it too.
 
 `ci/release-issues.py` does the parsing and also makes the release notes. Run it locally:
 
@@ -128,6 +129,20 @@ pre-release suffix: `bN` (beta), `aN` (alpha), or `rcN`, for example `0.2.0b1`.
 `release.yml` finds the suffix and publishes a **pre-release**. Marketplace offers it
 only to users who turn on **Include pre-releases**. Cut the final `0.2.0`, with its own
 `## [0.2.0]` section, when it is ready.
+
+## Patch release
+
+A patch sends a fix to users of the last stable while `main` has a beta. Patch only the last
+stable: a patch becomes the "latest" release, and its docs replace the live docs.
+
+1. Merge the fix to `main` first, in a beta.
+2. Push a branch `release/X.Y` that starts at the tag of the last stable. This push releases
+   nothing, because the tag of its version exists.
+3. Open a PR into `release/X.Y` with the fix, the version `X.Y.(Z+1)` and its CHANGELOG
+   section. The checks of `main` run, except the mutation gate. Squash merge the PR.
+   `release.yml` publishes only a stable `X.Y.Z` with `Z` above 0.
+4. Release a new beta from `main`. Marketplace offers no beta that is older than the last stable.
+5. Add the section of the patch to `CHANGELOG.md` on `main`, in version order.
 
 ## Preview releases
 
@@ -157,7 +172,7 @@ does not bump the version or cut a real release. `preview-release.yml` does the 
   closes, the `cleanup` job deletes every release named `Preview · PR #<n> (…)` and its
   tag.
 - **Separate from `release.yml`.** A `v*.dev*` tag does not start `release.yml`, which
-  runs only on pushes to the `main` branch. Thus a preview cannot publish a real release.
+  runs only on pushes to `main` and `release/X.Y`. Thus a preview cannot publish a real release.
 
 ## Home Keeper version in CI
 
