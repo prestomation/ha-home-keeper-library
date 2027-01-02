@@ -1,7 +1,7 @@
 // A render helper that keeps the focus and the caret across an innerHTML render.
 // Every control has a stable `data-k` attribute for this.
 
-import { parseNumber, parseWhole } from './utils';
+import { isPartOfYear, parseNumber, parseWhole } from './utils';
 
 /** The input types that keep what the user types across a render, also with no form. */
 const TEXT_TYPES = ['text', 'search', 'number', 'date'];
@@ -83,6 +83,13 @@ function markupValue(control: Control): string {
   if (!(control instanceof HTMLSelectElement)) fresh.value = control.defaultValue;
   return fresh.value;
 }
+
+/**
+ * Whether *input* shows a date that is not complete. It can have the value '', as an empty
+ * field does, so a save of it would delete the stored date.
+ */
+export const isHalfDate = (input: HTMLInputElement): boolean =>
+  input.type === 'date' && (input.validity.badInput || isPartOfYear(input.value));
 
 /**
  * The number in the field *input*, or null if it is empty. If the text is not a number,

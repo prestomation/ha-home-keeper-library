@@ -11,6 +11,7 @@ is the single source of truth (see `RELEASE.md`).
 
 - **Reading fields.** If you type a page or a date and then go to another book, the library saves it
   on the book where you typed it.
+- **Typed dates.** A date that you only partly type no longer deletes the stored date.
 - **Typing and buttons.** New data no longer changes a date or a number while you type it, and a
   button works if new data comes while you press it.
 - **Changed to-do texts.** A book stays on your to-do list once, with **Buy** on, if the list changes

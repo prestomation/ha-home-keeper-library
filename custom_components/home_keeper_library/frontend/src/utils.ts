@@ -643,22 +643,27 @@ export function makeCodeGate(windowMs: number): (code: string, nowMs: number) =>
   };
 }
 
-/** Call *fn* once, *ms* after the last call. `cancel` stops a pending call. */
+/** Call *fn* once, *ms* after the last call. `cancel` stops a pending call, and `flush` makes it now. */
 export function debounce<A extends unknown[]>(
   fn: (...args: A) => void,
   ms: number,
-): ((...args: A) => void) & { cancel: () => void } {
+): ((...args: A) => void) & { cancel: () => void; flush: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: (() => void) | undefined;
   const wrapped = (...args: A) => {
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      fn(...args);
-    }, ms);
+    pending = () => fn(...args);
+    timer = setTimeout(wrapped.flush, ms);
   };
   wrapped.cancel = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
+    pending = undefined;
+  };
+  wrapped.flush = () => {
+    const call = pending;
+    wrapped.cancel();
+    call?.();
   };
   return wrapped;
 }

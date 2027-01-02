@@ -77,6 +77,33 @@ test.describe('Library tab', { tag: '@responsive' }, () => {
     await dialog.locator('[data-k="d-cancel"]').click();
   });
 
+  test('a dialog does not save a date that is not complete', async ({ page }) => {
+    const book = await lendableBook();
+    const copyOf = async () => (await adminState()).copies.find((c: { book_id: string }) => c.book_id === book.id);
+    const copy = await copyOf();
+    const tab = await openTab(page, `/books/${book.id}`);
+    const dialog = tab.locator('.hkl-dialog');
+    const acquired = dialog.locator('[name="acquired"]');
+    const edit = async (date: string) => {
+      await tab.locator(`[data-k="ec-${copy.id}"]`).click();
+      await acquired.fill(date);
+      await dialog.locator('[data-k="d-submit"]').click();
+      await expect(dialog).toHaveCount(0);
+      await expect.poll(async () => (await copyOf()).acquired ?? '').toBe(date);
+    };
+    await edit('2024-03-04');
+    await tab.locator(`[data-k="ec-${copy.id}"]`).click();
+    await acquired.focus();
+    // This removes the month. The field then has the value '', as an empty one has.
+    await page.keyboard.press('Backspace');
+    await expect(acquired).toHaveValue('');
+    await dialog.locator('[data-k="d-submit"]').click();
+    await expect(acquired).toBeFocused();
+    expect((await copyOf()).acquired).toBe('2024-03-04');
+    await dialog.locator('[data-k="d-cancel"]').click();
+    await edit(copy.acquired ?? '');
+  });
+
   test('a cover loads through a signed URL', async ({ page }) => {
     const book = await bookByTitle('Piranesi');
     expect(book.cover_url).toMatch(/^\/api\/home_keeper_library\/cover\//);
@@ -163,6 +190,48 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     await expect(count).toHaveValue('15');
     await page.keyboard.press('Tab');
     await expect.poll(async () => (await row()).read_count).toBe(15);
+  });
+
+  test('a date that is typed key by key goes out only when it is complete', async ({ page }) => {
+    await restoreReading(bookId, 'alex', { ...seedRow, started: '2024-03-04' });
+    const sent: unknown[] = [];
+    page.on('websocket', (ws) =>
+      ws.on('framesent', ({ payload }) => {
+        for (const msg of [JSON.parse(String(payload))].flat()) {
+          if (msg.type === 'home_keeper_library/set_reading') sent.push(msg.started);
+        }
+      }),
+    );
+    const stored = async () => (await bookByTitle(TITLE)).reading.alex.started;
+    const tab = await openTab(page, `/books/${bookId}`);
+    const started = tab.locator('[data-k="r-started"]');
+    await expect(started).toHaveValue('2024-03-04');
+    // The first digit of a month leaves the date with the value ''.
+    await started.focus();
+    await page.keyboard.type('0');
+    await expect(started).toHaveValue('');
+    await page.waitForTimeout(1500);
+    expect(sent).toEqual([]);
+    // With no month, the date is still not complete when the user leaves. Chrome makes a
+    // month of 1 digit complete itself.
+    await page.keyboard.press('Backspace');
+    await tab.locator('[data-k="r-page"]').focus();
+    await expect(started).toHaveValue('2024-03-04');
+    expect(sent).toEqual([]);
+    expect(await stored()).toBe('2024-03-04');
+    // Each key gives a good date or a part of one, and only the last one goes out.
+    await started.focus();
+    await started.pressSequentially('05062025', { delay: 150 });
+    expect(sent).toEqual([]);
+    await expect.poll(stored).toBe('2025-05-06');
+    expect(sent).toEqual(['2025-05-06']);
+    // The user leaves the field at once.
+    await tab.locator('[data-k="r-page"]').focus();
+    await started.focus();
+    await started.pressSequentially('07', { delay: 50 });
+    await tab.locator('[data-k="r-page"]').focus();
+    await expect.poll(stored).toBe('2025-07-06');
+    expect(sent).toEqual(['2025-05-06', '2025-07-06']);
   });
 
   for (const way of ['mouse', 'finger', 'space bar']) {

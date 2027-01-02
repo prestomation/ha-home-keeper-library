@@ -36,6 +36,8 @@ How the tab and the card work is in [frontend-tab-card](../../docs/design/fronte
   then to the raw key, so a missing translation never renders `undefined`.
 - Every control has a stable `data-k` attribute, so a render keeps the focus, the caret
   and the typed text (`dom.ts`).
+- Chrome sends `change` for each part of a date, with the value `''` while a part is missing. A date
+  with no form is saved through `_saveDate` in `tab.ts`, and never while `dom.isHalfDate` is true.
 
 ## Bundles and the card
 

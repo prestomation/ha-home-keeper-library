@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: d30dfb96f91a
+source_hash: 89a407afb30d
 ---
 
 # Tab and card
@@ -107,7 +107,8 @@ that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`, which keeps t
 unsaved text and the camera video, and waits for the end of a press (`dom.watchPress`). A listener
 reads `data-act`, `data-chg`, `data-input` and `data-form`. The dialogs of `tab-dialogs.ts` are a
 separate layer, which a data push does not clear. `dom.readNumber` shows a message at text that is
-no number. A save sends only the changed fields (`dom.isUnchanged`), each to its own record
+no number. A date with no form goes out 1 second after the last key, or when the focus leaves it. A
+half-typed date (`dom.isHalfDate`) is never saved. A save sends only the changed fields (`dom.isUnchanged`), each to its own record
 (`dom.recordOf`). A delete [asks first](confirm-dialog.md). A sheet of the scan cannot close.
 
 ### The card
@@ -115,8 +116,7 @@ no number. A save sends only the changed fields (`dom.isUnchanged`), each to its
 `home-keeper-library-card` shows the person of the user, or the `person` of the config for an admin.
 Its sections are search with the location of each result, Reading with the page and a Read button,
 Want to read with a random pick, the yearly goal and the household activity of the people who share
-their reading. Each section has a toggle in the visual editor. The card calls `set_reading` with no
-`person_id` for its own person.
+their reading. Each has a toggle in the visual editor. `set_reading` needs no `person_id` here.
 
 ### Markup, text and style
 
