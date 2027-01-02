@@ -14,7 +14,7 @@
 | custom\_components/home\_keeper\_library/const.py                   |       87 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/coordinator.py             |       62 |        0 |       10 |        1 |     99% | 115-\>113 |
 | custom\_components/home\_keeper\_library/covers.py                  |      236 |       22 |       72 |       10 |     90% |89, 99, 109, 142, 158-159, 171-\>exit, 192, 207-208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
-| custom\_components/home\_keeper\_library/csv\_io.py                 |      412 |        2 |      138 |        1 |     99% |  295, 490 |
+| custom\_components/home\_keeper\_library/csv\_io.py                 |      414 |        2 |      138 |        1 |     99% |  295, 490 |
 | custom\_components/home\_keeper\_library/diagnostics.py             |       11 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/entity.py                  |       50 |        1 |        8 |        1 |     97% |        62 |
 | custom\_components/home\_keeper\_library/events.py                  |       40 |        0 |        0 |        0 |    100% |           |
@@ -40,7 +40,7 @@
 | custom\_components/home\_keeper\_library/websocket\_api.py          |       73 |        6 |        8 |        2 |     90% |101-108, 124-125, 153-154 |
 | custom\_components/home\_keeper\_library/wishlist.py                |      245 |        0 |      108 |        1 |     99% | 407-\>405 |
 | custom\_components/home\_keeper\_library/wishlist\_sync.py          |      118 |        3 |       26 |        0 |     98% |   145-147 |
-| **TOTAL**                                                           | **5515** |  **148** | **1752** |  **101** | **97%** |           |
+| **TOTAL**                                                           | **5517** |  **148** | **1752** |  **101** | **97%** |           |
 
 
 ## Setup coverage badge
