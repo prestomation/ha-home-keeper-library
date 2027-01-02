@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="generator" content="Docusaurus v3.10.2">
 <title data-rh="true">Release Notes | Home Keeper Library</title><meta data-rh="true" name="viewport" content="width=device-width,initial-scale=1"><meta data-rh="true" name="twitter:card" content="summary_large_image"><meta data-rh="true" property="og:image" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/img/logo.svg"><meta data-rh="true" name="twitter:image" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/img/logo.svg"><meta data-rh="true" property="og:url" content="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/docs/release-notes"><meta data-rh="true" property="og:locale" content="en"><meta data-rh="true" name="docusaurus_locale" content="en"><meta data-rh="true" name="docsearch:language" content="en"><meta data-rh="true" name="docusaurus_version" content="current"><meta data-rh="true" name="docusaurus_tag" content="docs-default-current"><meta data-rh="true" name="docsearch:version" content="current"><meta data-rh="true" name="docsearch:docusaurus_tag" content="docs-default-current"><meta data-rh="true" property="og:title" content="Release Notes | Home Keeper Library"><meta data-rh="true" name="description" content="Each change that a user can see is in this file. The format is based on"><meta data-rh="true" property="og:description" content="Each change that a user can see is in this file. The format is based on"><link data-rh="true" rel="icon" href="/ha-home-keeper-library/pr-preview/pr-102/img/favicon.svg"><link data-rh="true" rel="canonical" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/docs/release-notes"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/docs/release-notes" hreflang="en"><link data-rh="true" rel="alternate" href="https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/docs/release-notes" hreflang="x-default"><script data-rh="true" type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Release Notes","item":"https://prestomation.github.io/ha-home-keeper-library/pr-preview/pr-102/docs/release-notes"}]}</script><link rel="stylesheet" href="/ha-home-keeper-library/pr-preview/pr-102/assets/css/styles.eef33b07.css">
-<script src="/ha-home-keeper-library/pr-preview/pr-102/assets/js/runtime~main.44a7f0ea.js" defer="defer"></script>
+<script src="/ha-home-keeper-library/pr-preview/pr-102/assets/js/runtime~main.50164aa0.js" defer="defer"></script>
 <script src="/ha-home-keeper-library/pr-preview/pr-102/assets/js/main.6b74d57d.js" defer="defer"></script>
 </head>
 <body>
@@ -20,22 +20,25 @@ is the single source of truth (see <code>RELEASE.md</code>).</p>
 <ul>
 <li class=""><strong>Tasks from others.</strong> A task that the library did not make cannot return a loan. The library
 keeps that task, also after you restore a backup or add the library again.</li>
-<li class=""><strong>Loan dates and tasks.</strong> A loan that you return before its start date gets that date as its
-return date. If you remove a due date and set one again, the loan gets a task.</li>
+<li class=""><strong>Loan dates and tasks.</strong> The return date of a loan cannot be before its start date. If you
+remove a due date and then add a new one, the loan gets a task again.</li>
 <li class=""><strong>Steady Buy setting.</strong> <strong>Buy</strong> turns off only after an item is gone from the to-do list for
 10 minutes. A list that is slow to load after a restart keeps <strong>Buy</strong> on.</li>
-<li class=""><strong>To-do list items.</strong> If a to-do list refuses to remove an item, the library tries again. A slow
-list gets each book only 1 time.</li>
+<li class=""><strong>To-do list items.</strong> If a to-do list refuses to remove an item, the library tries again. On a
+slow list, a book does not get a second item. The library also removes an unwanted item that a
+list shows up to 10 minutes late.</li>
 <li class=""><strong>New to-do lists.</strong> The books to buy go to the new list that you select, also if the old list is
 gone. The library also follows a list that gets a new entity ID.</li>
-<li class=""><strong>Wishlist list choices.</strong> You cannot select the <strong>To read</strong> list of the library or a Home Keeper
-Media list as a wishlist to-do list. This prevents new books from the items on those lists.</li>
-<li class=""><strong>Yearly book count.</strong> A finished book stays in the count for this year when you select
-<strong>Want to read</strong> for it again. A wrong <strong>Read</strong> that you correct on
-the same day does not count.</li>
+<li class=""><strong>Wishlist list choices.</strong> You cannot select a <strong>To read</strong> list or a Home Keeper Media list as a
+wishlist to-do list. A new item on these lists adds a book, a movie or a game.</li>
 <li class=""><strong>Changes during sync.</strong> You can change a loan or the wishlist while the library updates Home
 Keeper tasks or to-do lists. The library no longer misses that change.</li>
-<li class=""><strong>Date check.</strong> A date with extra text after it gives an error, or stays empty in a CSV import.</li>
+<li class=""><strong>Home Keeper errors.</strong> If Home Keeper gives an error for a loan task, the library tries again
+after 1 minute.</li>
+<li class=""><strong>Voice and To read lists.</strong> Assist can change a <strong>To read</strong> list also after another user opened
+that list.</li>
+<li class=""><strong>Date check.</strong> A date with other text after it, such as &quot;2027-03-01abc&quot;, gives an error. In a CSV
+import, that date stays empty.</li>
 <li class=""><strong>Old repair message.</strong> The Home Keeper repair message goes away when you remove or disable the
 library.</li>
 </ul>
