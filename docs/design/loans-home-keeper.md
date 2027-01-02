@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/loan_tasks.py
   - custom_components/home_keeper_library/loan_sync.py
 related: [store-models, home-keeper-dependency, events-api]
-source_hash: 2a4fc2be9869
+source_hash: 03324f1f7e6e
 ---
 
 # Loans and Home Keeper tasks
@@ -110,7 +110,8 @@ Keeper takes loan tasks.
     that was not in the list. The next pass deletes the new task.
 - The listener of this event and `loan_tasks.Deletions` stay until Home Assistant stops, so a reload
   of the library loses no event. The next loan sync saves the choice when it starts. It also waits
-  for the call that the old loan sync made, because both use 1 lock.
+  for the call that the old loan sync made, because both use 1 lock. A removal of the config entry
+  clears this memory (`loan_sync.async_forget`), so a new installation starts with no old choice.
 
 `tests/unit/test_loan_tasks_model.py` mixes the steps of a user, of another tool and of a
 restore, and checks the goals after each step.

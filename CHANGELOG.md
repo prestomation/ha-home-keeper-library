@@ -11,6 +11,8 @@ is the single source of truth (see `RELEASE.md`).
 
 - **Reading fields.** If you type a page or a date and then go to another book, the library saves it
   on the book where you typed it.
+- **New installation.** If you remove the library and install it again, your open loans get their tasks
+  again.
 
 ## [0.5.0b4] - 2027-01-02
 

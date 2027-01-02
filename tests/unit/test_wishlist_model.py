@@ -393,6 +393,26 @@ class Wishlist(RuleBasedStateMachine):
         self.now += w.ABSENT_SECONDS
         self._sync()
 
+    @rule(book_id=BOOKS, person_id=PEOPLE, times_out=st.booleans())
+    def a_title_changes_before_a_read_finds_the_item(
+        self, book_id: str, person_id: str, times_out: bool
+    ) -> None:
+        """The late item has the old title. The list does not get a second one."""
+        self._wait()
+        name = self.selected[person_id]
+        if self.state["books"][book_id]["wishlist"] is not None or name is None:
+            return
+        todo = self.lists.get(name, TodoList())
+        before = len(todo.items)
+        todo.times_out, todo.empty = times_out, not times_out
+        self.wish(book_id, person_id, True, False)
+        self.state["books"][book_id]["title"] = "New title"
+        self._wait()
+        if name in self.lists:
+            assert len(todo.items) == before + 1
+        self.state["books"][book_id]["title"] = TITLES[book_id]
+        self._sync()
+
     # ── The problems of a list ───────────────────────────────────────────────
 
     @precondition(lambda self: self.lists)

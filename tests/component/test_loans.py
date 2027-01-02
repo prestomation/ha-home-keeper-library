@@ -7,6 +7,7 @@ from datetime import timedelta
 
 import pytest
 from ha_harness import (
+    MockConfigEntry,
     async_capture_events,
     async_fire_time_changed,
 )
@@ -660,3 +661,31 @@ async def test_a_reload_during_a_pass(
     assert len(_calls(hass, "add_task")) == 2
     loans = setup_entry.runtime_data.store.state["loans"]
     assert {loan["hk_task_id"] for loan in loans.values()} == set(_fake(hass)["tasks"])
+
+
+async def test_a_new_installation_does_not_know_old_refusals(
+    hass, setup_entry, call
+) -> None:
+    """A task that goes away at the removal of the library is no refusal."""
+    loan = await _lend(call)
+    await _settle(hass)
+    late = setup_entry.runtime_data.loan_sync._deletions
+    task_id = _loan(setup_entry, loan)["hk_task_id"]
+    task = _fake(hass)["tasks"][task_id]
+    data = {"task_id": task_id, "source": task["source"], "origin": None}
+    assert await hass.config_entries.async_unload(setup_entry.entry_id)
+    hass.bus.async_fire("home_keeper_task_deleted", data)
+    await hass.async_block_till_done()
+    assert late.refused, "an unload alone keeps the choice"
+    assert await hass.config_entries.async_remove(setup_entry.entry_id)
+    _fake(hass)["tasks"].clear()
+    hass.bus.async_fire("home_keeper_task_deleted", data)
+    await hass.async_block_till_done()
+    new = MockConfigEntry(domain="home_keeper_library", title="Home Keeper Library")
+    new.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(new.entry_id)
+    await _settle(hass)
+    await new.runtime_data.loan_sync.async_reconcile()
+    stored = _loan(new, loan)
+    assert stored["add_task"] is True
+    assert set(_fake(hass)["tasks"]) == {stored["hk_task_id"]}

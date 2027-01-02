@@ -12,7 +12,8 @@ writes the loan changes through the store. The contract is sections 1 to 6 of
   and is ignored, so there is no loop.
 * ``home_keeper_task_deleted`` of the task of a loan turns the task of the loan off.
   The listener stays for as long as Home Assistant runs, so it also works while the
-  config entry reloads (:class:`loan_tasks.Deletions`).
+  config entry reloads (:class:`loan_tasks.Deletions`). A removal of the config entry
+  clears its memory.
 * A reconcile pass runs at setup, after each change of a loan, and when Home
   Keeper asks the companions to register again. After an error of Home Keeper, it
   runs again after some time.
@@ -63,6 +64,8 @@ class LoanSync(PassRunner):
         self._loans_seen: str = ""
         self._links: dict[str, str] = {}
         self._deletions = loan_tasks.Deletions()
+        # The user removed the config entry.
+        self._removed = False
         # A call of this pass gave an error.
         self._failed = False
         # The Home Keeper link turns this on while Home Keeper takes loan tasks.
@@ -238,10 +241,23 @@ class LoanSync(PassRunner):
     @callback
     def note_deleted(self, event: Event[Any]) -> None:
         """Note a deleted task. After a stop, the next loan sync saves the choice."""
+        if self._removed:
+            return
         loans = self._coordinator.store.state["loans"]
         entry_id = self._coordinator.config_entry.entry_id
         if self._deletions.note(loans, event.data, entry_id) and not self._stopped:
             self._hass.async_create_task(self._save_refusals())
+
+
+@callback
+def async_forget(hass: HomeAssistant) -> None:
+    """Forget the deleted tasks at the removal of the config entry.
+
+    A task that goes away after that says nothing about the next installation.
+    """
+    if last := hass.data.get(_LAST):
+        last._removed = True
+        last._deletions.forget()
 
 
 def _on_deleted(hass: HomeAssistant) -> Callable[[Event[Any]], None]:
