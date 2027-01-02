@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/csv_io.py
   - custom_components/home_keeper_library/frontend/src/tab-import.ts
 related: [store-models, open-library-covers, events-api]
-source_hash: dbb6abb1255c
+source_hash: a6cd7aafa832
 ---
 
 # CSV import and export
@@ -103,7 +103,8 @@ with the format and the date.
 file, preview table and counts, then **Import**. The preview and the result say how many
 books have no copy, and **Show books** opens the list with all books, the new ones first. It
 reads the file in the browser and sends the text to `import_csv`. A new source, person or
-shelf starts a new preview, and the tab uses only the reply of the latest preview.
+shelf starts a new preview, and the tab uses only the reply of the latest preview. The fields
+and the file button are off while the import runs, so a preview cannot replace the result.
 
 ## Trade-offs
 

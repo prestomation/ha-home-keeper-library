@@ -33,7 +33,7 @@ test.describe('Import', { tag: '@responsive' }, () => {
       const owned = before.filter((b: { owned: boolean }) => b.owned).length;
       const tab = await openTab(page, '/import');
       await importNoCopyBooks(tab);
-      await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books have no copy. Select Show books to see them.');
+      await expect(tab.locator('[data-k="import-no-copy"]')).toHaveText('4 books are not marked as owned. Select Show books to see them.');
       await tab.locator('[data-k="import-show"]').click();
       await expect(page).toHaveURL(tabUrl('/books;owned=all;sort=added'));
       await expect(tab.locator('.hkl-dialog')).toHaveCount(0);
@@ -46,7 +46,7 @@ test.describe('Import', { tag: '@responsive' }, () => {
       await openTab(page, '/books');
       await expect(tab.locator('.hkl-tile')).toHaveCount(owned);
       const hidden = tab.locator('[data-k="hidden-books"]');
-      await expect(hidden).toContainText(`${before.length + 4 - owned} books that you do not own are hidden.`);
+      await expect(hidden).toContainText(`${before.length + 4 - owned} books that are not marked as owned are hidden.`);
       await hidden.locator('a').click();
       await expect(page).toHaveURL(tabUrl('/books;owned=all'));
       await expect(tab.locator('.hkl-tile')).toHaveCount(before.length + 4);
@@ -55,7 +55,7 @@ test.describe('Import', { tag: '@responsive' }, () => {
       // An empty list says it too, and the link keeps the search.
       await openTab(page, `/books;q=${encodeURIComponent(NO_COPY_TITLES[2])}`);
       await expect(tab.locator('.hkl-empty')).toBeVisible();
-      await expect(hidden).toContainText('1 book that you do not own is hidden.');
+      await expect(hidden).toContainText('1 book that is not marked as owned is hidden.');
       await hidden.locator('a').click();
       await expect(tab.locator('.hkl-tile-title')).toHaveText([NO_COPY_TITLES[2]]);
     });

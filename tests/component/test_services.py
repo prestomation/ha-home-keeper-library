@@ -455,6 +455,12 @@ async def test_import_and_export(hass, setup_entry, call) -> None:
     assert done[0].data["books_added"] == 2 and done[0].data["person_id"] == BOB
     state = setup_entry.runtime_data.store.state
     assert len(state["books"]) == 2 and len(state["copies"]) == 1
+    # A second import of the file also counts the stored book with no copy.
+    again = {"content": csv_text, "source": "goodreads", "person_id": BOB}
+    dry = await call("import_csv", {**again, "dry_run": True})
+    real = await call("import_csv", again)
+    assert real["counts"] == dry["counts"]
+    assert real["counts"]["new"] == 0 and real["counts"]["no_copy"] == 1
     exported = await call("export_csv", {"person_id": BOB})
     assert exported["filename"].startswith("library-goodreads-")
     assert '"=""9780441013593"""' in exported["content"]

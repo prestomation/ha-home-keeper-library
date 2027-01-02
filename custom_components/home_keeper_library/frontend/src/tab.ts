@@ -65,6 +65,7 @@ function freshImport(personId: string | null): ImportState {
     replaceReading: false,
     summary: null,
     busy: false,
+    running: false,
     error: '',
     done: false,
   };
@@ -1350,6 +1351,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const s = this._ui.import;
     if (!s.summary || s.busy) return;
     s.busy = true;
+    s.running = true;
     this._render();
     try {
       s.summary = await this._api!.importCsv(this._importFields(false));
@@ -1360,6 +1362,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       s.error = errorText(err);
     }
     s.busy = false;
+    s.running = false;
     this._render();
   }
 

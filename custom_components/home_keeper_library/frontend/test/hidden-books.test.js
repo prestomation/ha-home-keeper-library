@@ -54,6 +54,20 @@ describe('defaultOwned', () => {
   });
 });
 
+describe('openingCount', () => {
+  it('is the number of books in the opening view', () => {
+    fc.assert(
+      fc.property(items, (list) => {
+        const { books, ctx } = library(list);
+        const opening = u.filterBooks(books, u.readFilters({}, u.defaultOwned(books)), ctx);
+        expect(u.openingCount(books)).toBe(opening.length);
+      }),
+    );
+    const count = (...owned) => u.openingCount(library(owned.map((o) => [o, 'none', '', 'Emma'])).books);
+    expect([count(), count(false, false), count(true, false, true)]).toEqual([0, 2, 2]);
+  });
+});
+
 describe('the Owned filter in the address', () => {
   it('wins over the default of the library', () => {
     expect(u.readFilters({}, 'all').owned).toBe('all');
@@ -105,8 +119,20 @@ describe('hiddenBooks', () => {
         const { books, ctx } = library(list);
         const f = u.readFilters(q, u.defaultOwned(books));
         const shown = u.filterBooks(books, f, ctx).length;
-        const all = u.filterBooks(books, u.readFilters({ ...q, owned: 'all' }), ctx).length;
+        // The query goes through the address, as it does when the user selects the link.
+        const path = u.buildPath({ view: 'books', query: u.allBooksQuery(q) });
+        const all = u.filterBooks(books, u.readFilters(u.parseRoute(path).query), ctx).length;
         expect(u.hiddenBooks(books, f, ctx)).toBe(f.owned === 'yes' ? all - shown : 0);
+      }),
+    );
+  });
+
+  it('has a link that changes only the Owned filter', () => {
+    const q = { q: 'emma', status: 'read', room: 'r', shelf: 's', reader: 'me', subject: 'SF', owned: 'yes', sort: 'title', view: 'rows' };
+    expect(u.allBooksQuery(q)).toEqual({ ...q, owned: 'all' });
+    fc.assert(
+      fc.property(query, (some) => {
+        expect(u.readFilters(u.allBooksQuery(some))).toEqual({ ...u.readFilters(some), owned: 'all' });
       }),
     );
   });

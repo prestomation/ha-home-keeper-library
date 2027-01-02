@@ -541,6 +541,17 @@ export function hiddenBooks(books: Book[], f: BookFilters, ctx: FilterContext): 
   return f.owned === 'yes' ? statusCounts(books, { ...f, owned: 'no' }, ctx)[f.status] : 0;
 }
 
+/** The query of the link that shows the hidden books: the same filters, with all books. */
+export function allBooksQuery(query: Record<string, string>): Record<string, string> {
+  return { ...query, owned: 'all' };
+}
+
+/** The number of books that the Books page opens with (`defaultOwned`), with no filter and no sort. */
+export function openingCount(books: Book[]): number {
+  const owned = books.filter((b) => b.owned).length;
+  return owned || books.length;
+}
+
 /** The sort key of an author name: the last word, then the full name. */
 export function authorKey(name: string | undefined): string {
   const words = fold(name).trim().split(/\s+/).filter(Boolean);

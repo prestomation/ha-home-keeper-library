@@ -336,6 +336,14 @@ def test_import_counts_each_book_with_no_copy_once() -> None:
     assert _apply(m.empty_state(), [cio.empty_row(1)])[1]["no_copy"] == 0
 
 
+def test_second_import_counts_the_existing_books_with_no_copy() -> None:
+    rows = cio.parse(NO_COPY_GOODREADS, "goodreads")
+    state, first = _apply(m.empty_state(), rows)
+    _, again = _apply(state, rows)
+    assert again["new"] == 0 and again["existing"] + again["title_match"] == 3
+    assert again["no_copy"] == first["no_copy"] == 3
+
+
 def test_import_storygraph_counts_the_books_not_owned() -> None:
     _, counts = _apply(m.empty_state(), cio.parse(STORYGRAPH, "storygraph"))
     assert counts["new"] == 4 and counts["copies"] == 2 and counts["no_copy"] == 2

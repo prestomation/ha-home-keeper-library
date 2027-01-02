@@ -15,17 +15,15 @@ import {
   cardModel,
   daysBetween,
   debounce,
-  defaultOwned,
   escapeHTML,
-  filterBooks,
   locationLabel,
   matchesSearch,
   normalizeState,
+  openingCount,
   parseWhole,
   personNames,
   pickRandom,
   progress,
-  readFilters,
   readingOf,
   todayISO,
   type Index,
@@ -235,7 +233,7 @@ export class HomeKeeperLibraryCard extends HTMLElement {
     const pid = this._person();
     const person = pid ? idx.person.get(pid) : undefined;
     const on = sectionsOn(this._config);
-    const count = filterBooks(lib.books, readFilters({}, defaultOwned(lib.books)), { idx, me: pid }).length;
+    const count = openingCount(lib.books);
     const title = this._config.title || t('card.title', { name: person?.name ?? '' });
     const head = `<div class="head">${personDot(person)}<h2>${escapeHTML(title)}</h2><span class="muted small">${escapeHTML(tn('count.books', count))}</span></div>`;
     if (!pid) {

@@ -30,8 +30,8 @@ An admin also sees **Not on Open Library** if 1 or more books have this mark. It
 the books that Open Library does not have, with **Send to Open Library** and **Skip**
 on each row ([Send books to Open Library](open-library.md)).
 
-Select **Clear filters** to show all books again. Each filter is in the address of the
-page, so a bookmark keeps the filters.
+Select **Clear filters** to go back to the default view. Each filter is in the address of
+the page, so a bookmark keeps the filters.
 
 ## Layout
 

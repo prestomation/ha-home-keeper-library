@@ -18,6 +18,7 @@ import {
 import type { ViewCtx } from './tab-types';
 import type { Book, Copy, Loan, ReadingStatus } from './types';
 import {
+  allBooksQuery,
   ADMIN_STATUS_FILTERS,
   allSubjects,
   buildPath,
@@ -147,7 +148,7 @@ function summaryLine(ctx: ViewCtx, f: BookFilters, count: number): string {
 /** The line that says how many books the Owned filter hides, with the link that shows them. */
 function hiddenLine(ctx: ViewCtx, count: number): string {
   if (!count) return '';
-  const path = booksPath({ ...ctx.route.query, owned: 'all' });
+  const path = booksPath(allBooksQuery(ctx.route.query));
   return `<div class="hkl-hidden" data-k="hidden-books">${escapeHTML(tn('books.hidden', count))} <a href="${escapeHTML(href(path))}" data-act="nav" data-path="${escapeHTML(path)}" data-replace="1" data-k="show-all-books">${escapeHTML(t('books.show_all'))}</a></div>`;
 }
 

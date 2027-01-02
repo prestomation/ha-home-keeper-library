@@ -117,7 +117,7 @@ describe('books view', () => {
   it('says how many books the Owned filter hides, and the link shows them', async () => {
     await mount();
     const line = () => $('[data-k="hidden-books"]');
-    expect(line().textContent).toBe('6 books that you do not own are hidden. Show all books');
+    expect(line().textContent).toBe('6 books that are not marked as owned are hidden. Show all books');
     $('[data-k="show-all-books"]').click();
     expect(host.navigate).toHaveBeenLastCalledWith('/books;owned=all', { replace: true });
     expect($$('.hkl-tile')).toHaveLength(44);
@@ -134,7 +134,7 @@ describe('books view', () => {
     await mount(`/books;q=${encodeURIComponent(title)}`, { state });
     expect($$('.hkl-tile')).toHaveLength(0);
     expect(text()).toContain('No book matches the filters.');
-    expect($('[data-k="hidden-books"]').textContent).toBe('1 book that you do not own is hidden. Show all books');
+    expect($('[data-k="hidden-books"]').textContent).toBe('1 book that is not marked as owned is hidden. Show all books');
     $('[data-k="show-all-books"]').click();
     expect(host.navigate).toHaveBeenLastCalledWith(`/books;q=${encodeURIComponent(title)};owned=all`, { replace: true });
     expect($$('.hkl-tile')).toHaveLength(1);
@@ -1341,6 +1341,38 @@ describe('import', () => {
     expect(host.navigate).toHaveBeenLastCalledWith('/books', { replace: true });
   });
 
+  it('turns off the fields and the file button while the import runs', async () => {
+    const summary = { dry_run: true, counts: { rows: 1, new: 1 }, rows: [], truncated: false };
+    let finish;
+    const reply = (fields) => (fields.dry_run ? summary : new Promise((done, fail) => { finish = { done, fail }; }));
+    const keys = ['im-source', 'im-person', 'im-shelf', 'im-file', 'im-notes', 'im-replace', 'import-change'];
+    const off = () => keys.filter((k) => $(`[data-k="${k}"]`).disabled);
+    await mount('/import', { replies: { import_csv: reply } });
+    expect($('[data-k="import-pick"]').disabled).toBe(false);
+    pick('goodreads_library_export.csv', 'Title\nA\n');
+    // A preview keeps the fields on, because a change starts a new preview.
+    expect($('[data-k="im-source"]').disabled).toBe(false);
+    await flush(10);
+    expect(off()).toEqual([]);
+    const run = async () => {
+      $('[data-k="import-run"]').click();
+      $('[data-k="confirm-ok"]').click();
+      await flush();
+    };
+    await run();
+    expect(off()).toEqual(keys);
+    expect($('[data-k="import-run"]').disabled).toBe(true);
+    finish.fail(new Error('No connection'));
+    await flush();
+    expect(off()).toEqual([]);
+    expect($('[data-k="import-run"]').disabled).toBe(false);
+    await run();
+    finish.done({ ...summary, dry_run: false });
+    await flush();
+    expect(off()).toEqual([]);
+    expect($('[data-k="import-show"]')).not.toBeNull();
+  });
+
   it('says before and after the import how many books have no copy, and shows the books', async () => {
     const summary = { dry_run: true, counts: { rows: 3, new: 3, no_copy: 2 }, rows: [], truncated: false };
     await mount('/import', { replies: { import_csv: summary } });
@@ -1352,7 +1384,7 @@ describe('import', () => {
     $('[data-k="import-run"]').click();
     $('[data-k="confirm-ok"]').click();
     await flush();
-    expect(line()).toBe('2 books have no copy. Select Show books to see them.');
+    expect(line()).toBe('2 books are not marked as owned. Select Show books to see them.');
     expect($('[data-k="import-cancel"]')).toBeNull();
     // A changed option starts a new preview, which is not a result.
     change($('[data-k="im-replace"]'), true);
