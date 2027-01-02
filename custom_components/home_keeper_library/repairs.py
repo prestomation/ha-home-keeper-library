@@ -2,7 +2,10 @@
 
 The library cannot tell a person who removed all items from a list that lost them, so
 the repair issue asks. ``wishlist_sync.py`` makes the issue and does what the answer
-says. Home Assistant shows repair issues to admins only.
+says.
+
+Only an admin can open this flow. Each signed-in user can read the issue itself, so the
+list and the books are only in the flow.
 """
 
 from __future__ import annotations
@@ -11,7 +14,6 @@ from typing import Any
 
 from homeassistant.components.repairs import RepairsFlow
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import issue_registry as ir
 
 from .const import DOMAIN
 from .wishlist_sync import WishlistSync
@@ -20,8 +22,7 @@ from .wishlist_sync import WishlistSync
 class BooksGoneFlow(RepairsFlow):
     """Ask whether the books that are gone from a list keep Buy."""
 
-    def __init__(self, entity_id: str) -> None:
-        self._entity_id = entity_id
+    def __init__(self) -> None:
         # The items that the user sees. More items can go while this is on the screen.
         self._asked: set[tuple[str, str]] = set()
 
@@ -31,13 +32,15 @@ class BooksGoneFlow(RepairsFlow):
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> Any:
         """Show the 2 answers."""
+        placeholders = {"list": "", "books": ""}
         for sync in self._syncs():
-            self._asked |= sync.async_asked(self._entity_id)
-        issue = ir.async_get(self.hass).async_get_issue(DOMAIN, self.issue_id)
+            if question := sync.async_question(self.issue_id):
+                self._asked |= question[0]
+                placeholders = question[1]
         return self.async_show_menu(
             step_id="init",
             menu_options=["buy_off", "put_back"],
-            description_placeholders=issue.translation_placeholders if issue else None,
+            description_placeholders=placeholders,
         )
 
     async def async_step_buy_off(self, user_input: dict[str, Any] | None = None) -> Any:
@@ -62,4 +65,4 @@ async def async_create_fix_flow(
     data: dict[str, str | int | float | None] | None,
 ) -> RepairsFlow:
     """Make the flow for an issue of the library."""
-    return BooksGoneFlow(str((data or {}).get("entity_id") or ""))
+    return BooksGoneFlow()

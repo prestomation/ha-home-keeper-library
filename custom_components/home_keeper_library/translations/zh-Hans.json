@@ -103,7 +103,7 @@
       "description": "藏书选项卡和借阅任务需要 Home Keeper {version} 或更高版本。卡片、实体和服务现在可以使用。请更新 Home Keeper。"
     },
     "wishlist_books_gone": {
-      "title": "{list} 中有图书不见了",
+      "title": "待办清单中有图书不见了",
       "fix_flow": {
         "step": {
           "init": {

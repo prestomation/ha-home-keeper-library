@@ -103,7 +103,7 @@
       "description": "L'onglet Bibliothèque et les tâches de prêt demandent Home Keeper version {version} ou plus récente. La carte, les entités et les services fonctionnent déjà. Mettez à jour Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Des livres ont disparu de {list}",
+      "title": "Des livres ont disparu d’une liste de tâches",
       "fix_flow": {
         "step": {
           "init": {

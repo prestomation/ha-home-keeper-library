@@ -103,7 +103,7 @@
       "description": "Karta Biblioteka i zadania wypożyczeń wymagają Home Keeper w wersji {version} lub nowszej. Karta na pulpicie, encje i usługi działają teraz. Zaktualizuj Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Książki zniknęły z listy {list}",
+      "title": "Książki zniknęły z listy zadań",
       "fix_flow": {
         "step": {
           "init": {

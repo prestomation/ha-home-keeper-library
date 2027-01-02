@@ -87,9 +87,14 @@ service directly.
 
 ## Repair issue
 
-The issue about books that are gone from a to-do list shows the name of the list and the titles of
-the books. Home Assistant shows repair issues, and runs their flows, only for an admin. The answer
-changes only **Buy** of these books and the items of that list.
+Each signed-in user can read the repair issues of Home Assistant through its websocket commands.
+So no issue of the library has private data. The issue about books that are gone from a to-do list
+has a general title and a number as its id. The name of the list and the titles of the books are
+only in the repair flow, and Home Assistant runs that flow only for an admin.
+
+Home Assistant also lets each signed-in user ignore an issue, so a user who is not an admin can hide
+this question. **Buy** then stays on. The question shows again after a restart, or when another book
+goes.
 
 ## HTTP views
 

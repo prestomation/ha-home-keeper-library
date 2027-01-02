@@ -770,3 +770,32 @@ def test_an_item_that_comes_again_has_the_text_in_the_language_of_the_home() -> 
         state, {LIST: []}, "{title} ({author})", now=0.0, absent={}, answers=answers
     )
     assert plan.adds[0].summary == "Dune (Frank Herbert)"
+
+
+def test_a_list_that_changes_the_text_gets_1_item() -> None:
+    """Some lists store the text in lower case or with other white space."""
+    runs = _Runs(_state())
+    runs(0.0, [])
+    for now in (10.0, 700.0, w.UNSEEN_SECONDS + 700.0):
+        plan = runs(now, [_item("u1", " dune by  frank herbert")])
+        assert plan.adds == []
+    assert runs.wish("dune")["todo_uid"] == "u1"
+
+
+def test_buy_stays_on_a_list_that_changes_the_text() -> None:
+    """The other item is proof that the list works."""
+    runs = _Runs(_state())
+    runs(0.0, [MILK])
+    for now in (10.0, 700.0):
+        plan = runs(now, [MILK, _item("u1", "DUNE BY FRANK HERBERT")])
+        assert plan.unbinds == []
+    assert runs.wish("dune")["buy"]
+
+
+def test_an_item_to_remove_is_found_with_another_case() -> None:
+    state = _state()
+    state["books"]["dune"]["wishlist"] = None
+    row = {"entity_id": LIST, "uid": None, "summary": "Dune"}
+    state["todo_orphans"] = [row]
+    plan = _plan(state, {LIST: [_item("u1", "dune")]})
+    assert plan.find_orphans == [w.FindOrphanOp(LIST, "Dune", "u1")]

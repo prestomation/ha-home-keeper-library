@@ -16,9 +16,11 @@ what happened, a repair issue asks the user (``repairs.py``).
 from __future__ import annotations
 
 import asyncio
+import itertools
 import logging
 import re
 from collections.abc import Callable, Iterable
+from dataclasses import dataclass
 from datetime import timedelta
 from time import monotonic
 from typing import TYPE_CHECKING, Any
@@ -75,9 +77,14 @@ FAILURES = (
 )
 
 
-def gone_issue_id(entity_id: str) -> str:
-    """The id of the repair issue about 1 list."""
-    return f"{ISSUE_BOOKS_GONE}_{entity_id}"
+@dataclass(frozen=True)
+class Question:
+    """The question about the missing items of 1 list."""
+
+    issue_id: str
+    keys: frozenset[tuple[str, str]] = frozenset()
+    #: The text of each item.
+    books: tuple[str, ...] = ()
 
 
 def _plain(text: str) -> str:
@@ -117,10 +124,11 @@ class WishlistSync(PassRunner):
         self._shown: dict[tuple[str, str], set[str]] = {}
         self._seen: dict[str, set[str]] = {}
         self._unseen: set[tuple[str, str]] = set()
-        # The items that the user has a question about, the items in the open issue of
-        # each list, and the answer for each item until the next pass.
+        # The items that the user has a question about, the open question of each list,
+        # and the answer for each item until the next pass.
         self._ask: set[tuple[str, str]] = set()
-        self._issues: dict[str, set[tuple[str, str]]] = {}
+        self._questions: dict[str, Question] = {}
+        self._numbers = itertools.count(1)
         self._answers: dict[tuple[str, str], bool] = {}
         # The new entity id of each list that got one, for a question that is open.
         self._renamed: dict[str, str] = {}
@@ -326,6 +334,10 @@ class WishlistSync(PassRunner):
         stored: after a restart, the marks in the document bring it back when a new
         answer of the list shows the same.
 
+        Each signed-in user can read an issue, also one who is not an admin. So the
+        issue names no list and no book: its id has a number, and ``repairs.py`` shows
+        the rest.
+
         A user can ignore the issue, and then the books have no answer. Home Assistant
         hides an ignored issue until it is deleted, so a new book in the question makes
         the issue again.
@@ -333,33 +345,42 @@ class WishlistSync(PassRunner):
         gone: dict[str, set[tuple[str, str]]] = {}
         for key in (self._ask & marked.keys()) - self._answers.keys():
             gone.setdefault(key[0], set()).add(key)
-        for entity_id in self._issues.keys() - gone.keys():
-            ir.async_delete_issue(self._hass, DOMAIN, gone_issue_id(entity_id))
+        for entity_id in self._questions.keys() - gone.keys():
+            old = self._questions.pop(entity_id)
+            ir.async_delete_issue(self._hass, DOMAIN, old.issue_id)
         for entity_id, keys in gone.items():
-            if keys - self._issues.get(entity_id, set()):
-                ir.async_delete_issue(self._hass, DOMAIN, gone_issue_id(entity_id))
-            state = self._hass.states.get(entity_id)
+            last = self._questions.get(entity_id) or Question(
+                f"{ISSUE_BOOKS_GONE}_{next(self._numbers)}"
+            )
+            if keys - last.keys:
+                ir.async_delete_issue(self._hass, DOMAIN, last.issue_id)
+            self._questions[entity_id] = Question(
+                last.issue_id,
+                frozenset(keys),
+                tuple(sorted(marked[key] for key in keys)),
+            )
             ir.async_create_issue(
                 self._hass,
                 DOMAIN,
-                gone_issue_id(entity_id),
-                data={"entity_id": entity_id},
+                last.issue_id,
                 is_fixable=True,
                 severity=ir.IssueSeverity.WARNING,
                 translation_key=ISSUE_BOOKS_GONE,
-                translation_placeholders={
-                    "list": state.name if state is not None else entity_id,
-                    "books": "\n".join(
-                        f"- {_plain(text)}" for text in sorted(marked[k] for k in keys)
-                    ),
-                },
             )
-        self._issues = gone
 
     @callback
-    def async_asked(self, entity_id: str) -> frozenset[tuple[str, str]]:
-        """The items in the question about a list now, for ``async_answer``."""
-        return frozenset(self._issues.get(entity_id, ()))
+    def async_question(
+        self, issue_id: str
+    ) -> tuple[frozenset[tuple[str, str]], dict[str, str]] | None:
+        """The items in the question of an issue, and its texts. Only for an admin."""
+        for entity_id, question in self._questions.items():
+            if question.issue_id == issue_id:
+                state = self._hass.states.get(entity_id)
+                return question.keys, {
+                    "list": state.name if state is not None else entity_id,
+                    "books": "\n".join(f"- {_plain(text)}" for text in question.books),
+                }
+        return None
 
     async def async_answer(
         self, keys: Iterable[tuple[str, str]], *, buy_off: bool
@@ -369,7 +390,7 @@ class WishlistSync(PassRunner):
         Only for the items that are still gone in a new answer of the list. An item that
         went while the question was on the screen gets its own question.
         """
-        asked = {key for now in self._issues.values() for key in now}
+        asked = {key for now in self._questions.values() for key in now.keys}
         for entity_id, item in keys:
             # The list can have another entity id since the question was opened.
             while (entity_id, item) not in asked and entity_id in self._renamed:

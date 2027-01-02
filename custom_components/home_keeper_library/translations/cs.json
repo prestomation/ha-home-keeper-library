@@ -103,7 +103,7 @@
       "description": "Karta Knihovna a úkoly výpůjček vyžadují Home Keeper verze {version} nebo novější. Karta na nástěnce, entity a služby teď fungují. Aktualizujte Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Ze seznamu {list} zmizely knihy",
+      "title": "Ze seznamu úkolů zmizely knihy",
       "fix_flow": {
         "step": {
           "init": {

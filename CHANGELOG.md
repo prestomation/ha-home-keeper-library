@@ -13,6 +13,8 @@ is the single source of truth (see `RELEASE.md`).
   on the book where you typed it.
 - **Typing and buttons.** New data no longer changes a date or a number while you type it, and a
   button works if new data comes while you press it.
+- **Changed to-do texts.** A book stays on your to-do list once, with **Buy** on, if the list changes
+  the case or the spaces of its text.
 - **Empty to-do lists.** If a to-do list loses all its items, and 2 or more of them are your wishlist
   books, **Buy** stays on. A repair issue asks an admin to turn **Buy** off or put the books back.
 - **Import errors.** If the import of a large file fails, you see the cause.

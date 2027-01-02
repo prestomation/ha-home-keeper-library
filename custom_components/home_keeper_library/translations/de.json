@@ -103,7 +103,7 @@
       "description": "Der Bibliothek-Tab und die Ausleihaufgaben brauchen Home Keeper ab Version {version}. Die Karte, die Entitäten und die Dienste funktionieren jetzt. Aktualisieren Sie Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Bücher fehlen auf {list}",
+      "title": "Bücher fehlen auf einer To-do-Liste",
       "fix_flow": {
         "step": {
           "init": {

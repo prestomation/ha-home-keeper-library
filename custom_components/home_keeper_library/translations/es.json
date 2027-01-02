@@ -103,7 +103,7 @@
       "description": "La pestaña Biblioteca y las tareas de préstamo necesitan Home Keeper versión {version} o posterior. La tarjeta, las entidades y los servicios ya funcionan. Actualiza Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Han desaparecido libros de {list}",
+      "title": "Han desaparecido libros de una lista de tareas",
       "fix_flow": {
         "step": {
           "init": {

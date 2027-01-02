@@ -103,7 +103,7 @@
       "description": "Fliken Bibliotek och låneuppgifterna kräver Home Keeper version {version} eller senare. Kortet, entiteterna och tjänsterna fungerar nu. Uppdatera Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Böcker är borta från {list}",
+      "title": "Böcker är borta från en att-göra-lista",
       "fix_flow": {
         "step": {
           "init": {

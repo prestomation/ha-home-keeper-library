@@ -465,18 +465,17 @@ async def question(hass, lost, hass_client):
     url = "/api/repairs/issues/fix"
 
     async def ask():
-        (issue,) = _issues(hass)
-        data = {"handler": issue.domain, "issue_id": issue.issue_id}
-        menu = await (await client.post(url, json=data)).json()
-        assert menu["menu_options"] == ["buy_off", "put_back"]
-        assert menu["description_placeholders"] == issue.translation_placeholders
-
         async def answer(option: str) -> None:
             data = {"next_step_id": option}
             reply = await client.post(f"{url}/{menu['flow_id']}", json=data)
             assert (await reply.json())["type"] == "create_entry"
             await _settle(hass)
 
+        (issue,) = _issues(hass)
+        data = {"handler": issue.domain, "issue_id": issue.issue_id}
+        menu = await (await client.post(url, json=data)).json()
+        assert menu["menu_options"] == ["buy_off", "put_back"]
+        answer.texts = menu["description_placeholders"]
         return answer
 
     return ask
@@ -490,12 +489,9 @@ async def test_2_items_that_go_at_once_need_an_answer(
     assert _buy(setup_entry) == {"Emma": True, "Dune *1*": True}
     (issue,) = _issues(hass)
     assert issue.is_fixable and issue.severity == ir.IssueSeverity.WARNING
-    assert issue.translation_placeholders == {
-        "list": "Books",
-        "books": "- Dune \\*1\\*\n- Emma",
-    }
     updated = async_capture_events(hass, "home_keeper_library_book_updated")
     answer = await question()
+    assert answer.texts == {"list": "Books", "books": "- Dune \\*1\\*\n- Emma"}
     await answer("buy_off")
     assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False}
     assert len(updated) == 2 and _issues(hass) == []
@@ -541,23 +537,33 @@ async def test_an_answer_is_only_for_the_books_in_the_question(
     await _sweep(hass, freezer)
     (issue,) = _issues(hass)
     assert issue.dismissed_version is None, "a new book asks again"
-    assert "Persuasion" in issue.translation_placeholders["books"]
+    assert "Persuasion" in (await question()).texts["books"]
     await answer("buy_off")
     assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False, "Persuasion": True}
-    (issue,) = _issues(hass)
-    assert issue.translation_placeholders["books"] == "- Persuasion"
+    assert (await question()).texts["books"] == "- Persuasion"
 
 
 async def test_the_question_comes_back_after_a_restart(
     hass, setup_entry, call, lost, freezer
 ) -> None:
+    (issue,) = _issues(hass)
     assert await hass.config_entries.async_unload(setup_entry.entry_id)
     assert _issues(hass) == []
+    # A stop of Home Assistant leaves the issue that a user ignored in the registry.
+    ir.async_create_issue(
+        hass,
+        issue.domain,
+        issue.issue_id,
+        is_fixable=True,
+        severity=ir.IssueSeverity.WARNING,
+        translation_key=issue.translation_key,
+    )
+    ir.async_ignore_issue(hass, issue.domain, issue.issue_id, True)
     assert await hass.config_entries.async_setup(setup_entry.entry_id)
     await _settle(hass)
-    assert _issues(hass) == []
     await _sweep(hass, freezer)
-    assert len(_issues(hass)) == 1
+    (issue,) = _issues(hass)
+    assert issue.dismissed_version is None
     # No book is on a wishlist, so no list is read.
     for book_id in setup_entry.runtime_data.store.state["books"]:
         await call("remove_from_wishlist", {"book_id": book_id})
@@ -625,8 +631,7 @@ async def test_an_answer_follows_a_list_with_another_entity_id(
     answer = await question()
     er.async_get(hass).async_update_entity(todo_list, new_entity_id="todo.to_buy")
     await _settle(hass)
-    (issue,) = _issues(hass)
-    assert issue.data == {"entity_id": "todo.to_buy"}
+    assert len(_issues(hass)) == 1
     await answer("buy_off")
     assert _buy(setup_entry) == {"Emma": False, "Dune *1*": False}
     assert _issues(hass) == []
@@ -644,3 +649,25 @@ async def test_buy_off_answers_the_question_while_the_list_is_away(
         await call("update_wishlist", {"book_id": book_id, "buy": False})
     await _settle(hass)
     assert _issues(hass) == []
+
+
+async def test_a_user_who_is_not_an_admin_learns_nothing_from_the_issue(
+    hass, lost, question, ws, todo_list, hass_client, hass_read_only_access_token
+) -> None:
+    """Home Assistant shows an issue to each user, and its flow only to an admin."""
+    texts = (await question()).texts
+    client = await ws("user")
+    await client.send_json_auto_id({"type": "repairs/list_issues"})
+    reply = (await client.receive_json())["result"]["issues"]
+    (issue,) = [i for i in reply if i["translation_key"] == "wishlist_books_gone"]
+    assert issue["translation_placeholders"] is None
+    names = {"domain": issue["domain"], "issue_id": issue["issue_id"]}
+    await client.send_json_auto_id({"type": "repairs/get_issue_data", **names})
+    data = (await client.receive_json())["result"]
+    assert data == {"issue_data": None}
+    for private in ("Emma", "Dune", todo_list, texts["list"]):
+        assert private not in str(issue)
+    user = await hass_client(hass_read_only_access_token)
+    body = {"handler": issue["domain"], "issue_id": issue["issue_id"]}
+    flow = await user.post("/api/repairs/issues/fix", json=body)
+    assert flow.status == 401

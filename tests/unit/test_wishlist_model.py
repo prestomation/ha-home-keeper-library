@@ -1,8 +1,8 @@
 """A model test of the wishlist sync: the real planner against simple to-do lists.
 
 The lists load late, lose their items for minutes or days, give an old answer, refuse
-calls, do not answer, get another entity id and go away. Hypothesis mixes these with
-the steps of a user, also during a pass.
+calls, do not answer, change the text, get another entity id and go away. Hypothesis
+mixes these with the steps of a user, also during a pass.
 
 Known limit: the sync forgets an item that no book wants and that is gone. If a list
 shows it again after that, it stays on the list.
@@ -47,6 +47,8 @@ class TodoList:
         self.loses_one = False
         # A person deletes the next new item at once. The call worked.
         self.deletes_one = False
+        # It stores each text in capitals, with other white space.
+        self.changes_text = False
         self.arriving: list[dict[str, Any]] = []
         # The uids of items that the list does not show, and an old answer that it
         # gives until someone asks it to read its server again.
@@ -178,7 +180,8 @@ class Wishlist(RuleBasedStateMachine):
         if isinstance(op, w.RemoveOp):
             todo.items = [item for item in todo.items if item["uid"] != op.uid]
             return True
-        item = {"uid": self._new_id("u"), "summary": op.summary}
+        text = f" {op.summary.upper()} " if todo.changes_text else op.summary
+        item = {"uid": self._new_id("u"), "summary": text}
         todo.arriving.append({**item, "status": "needs_action"})
         if self.stop is not None:
             comes, self.stop = self.stop, None
@@ -233,11 +236,15 @@ class Wishlist(RuleBasedStateMachine):
     # ── The steps of a user ──────────────────────────────────────────────────
 
     @initialize(
-        people=st.lists(st.none() | PEOPLE, min_size=3, max_size=3), late=st.booleans()
+        people=st.lists(st.none() | PEOPLE, min_size=3, max_size=3),
+        late=st.booleans(),
+        changes_text=st.booleans(),
     )
-    def start_with_books_to_buy(self, people: list[str | None], late: bool) -> None:
+    def start_with_books_to_buy(
+        self, people: list[str | None], late: bool, changes_text: bool
+    ) -> None:
         for todo in self.lists.values():
-            todo.empty = late
+            todo.empty, todo.changes_text = late, changes_text
         for book_id, person_id in zip(TITLES, people, strict=True):
             if person_id:
                 self.wish(book_id, person_id, True, False)
@@ -711,7 +718,7 @@ class Wishlist(RuleBasedStateMachine):
                 if buy and not bought and self._list_of(book_id) == name
             )
             shown = Counter(
-                item["summary"]
+                item["summary"].strip().title()
                 for item in todo.items
                 if item["status"] != "completed" and item["summary"] != "Milk"
             )

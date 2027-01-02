@@ -45,6 +45,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, field
+from functools import lru_cache
 from typing import Any
 
 from .const import DOMAIN
@@ -235,6 +236,16 @@ def _find(items: list[dict[str, Any]], uid: str | None) -> dict[str, Any] | None
     return next((item for item in items if uid and item.get("uid") == uid), None)
 
 
+@lru_cache(maxsize=4096)
+def _text_key(text: str) -> str:
+    """The form of an item text to compare. Home Keeper has the same rule.
+
+    Case and white space do not count, because a list can change them when it stores an
+    item.
+    """
+    return "".join(text.split()).casefold()
+
+
 def _find_summary(
     items: list[dict[str, Any]],
     summary: str,
@@ -242,10 +253,11 @@ def _find_summary(
     claimed: set[tuple[str, str]],
 ) -> str | None:
     """The uid of the open item with this summary that no other book holds."""
+    text = _text_key(summary)
     for item in items:
         uid = item.get("uid")
         if (
-            item.get("summary") == summary
+            _text_key(str(item.get("summary") or "")) == text
             and _is_open(item)
             and isinstance(uid, str)
             and uid

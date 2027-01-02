@@ -103,7 +103,7 @@
       "description": "Kirjasto-välilehti ja lainatehtävät vaativat Home Keeperin version {version} tai uudemman. Kortti, entiteetit ja palvelut toimivat nyt. Päivitä Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Kirjoja on kadonnut listalta {list}",
+      "title": "Kirjoja on kadonnut tehtävälistalta",
       "fix_flow": {
         "step": {
           "init": {

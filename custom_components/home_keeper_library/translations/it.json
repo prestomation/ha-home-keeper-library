@@ -103,7 +103,7 @@
       "description": "La scheda Biblioteca e le attività dei prestiti richiedono Home Keeper versione {version} o successiva. La scheda della dashboard, le entità e i servizi funzionano già. Aggiorna Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Alcuni libri sono spariti da {list}",
+      "title": "Alcuni libri sono spariti da una lista attività",
       "fix_flow": {
         "step": {
           "init": {

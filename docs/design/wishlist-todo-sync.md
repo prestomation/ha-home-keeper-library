@@ -8,7 +8,7 @@ implements:
   - custom_components/home_keeper_library/pass_runner.py
   - custom_components/home_keeper_library/passes.py
 related: [store-models, entities, events-api]
-source_hash: 04c9acb9ca32
+source_hash: f97befdf386a
 ---
 
 # Wishlist and to-do sync
@@ -55,7 +55,8 @@ document, the items of each list, the summary template and the time, and returns
 
 - an entry that wants an item and has none gets an add step, which sets `todo_entity`;
 - the `add_item` service of the `todo` domain returns no uid, so a later pass binds the
-  new item: an open item with the same summary that no other book holds. Until then,
+  new item: an open item with the same summary that no other book holds. Case and white space do
+  not count, because a list can change them (`wishlist._text_key`). Until then,
   `todo_uid` is None, `todo_summary` has the text of the item, and the sync does not add the
   item a second time;
 - a call that fails, needs too long or is cancelled can still add the item. So
@@ -92,7 +93,8 @@ The rule is the one of the to-do sync of Home Keeper, so keep both the same.
 - `WishlistSync` asks with 1 repair issue for each list, and `repairs.py` has the flow. The answer
   is only for the items that the question showed, and only if a new answer of the list still does
   not have them. The issue goes away when the items come back. A new item in the question makes an
-  ignored issue show again.
+  ignored issue show again. Each user can read an issue, so the list and the books are only in the
+  flow, which is for an admin.
 - **Put them back** adds a new item. `todo_replaces` has the uids of the earlier items (5 at most).
   If one comes back, the sync removes it. If one comes back completed, the book is bought. If the
   list shows an earlier item and not the new one for 10 minutes, the book takes the earlier one.

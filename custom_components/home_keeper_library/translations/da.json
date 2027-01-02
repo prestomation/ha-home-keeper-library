@@ -103,7 +103,7 @@
       "description": "Fanen Bibliotek og udlånsopgaverne kræver Home Keeper version {version} eller nyere. Kortet, entiteterne og tjenesterne virker nu. Opdatér Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Bøger er væk fra {list}",
+      "title": "Bøger er væk fra en opgaveliste",
       "fix_flow": {
         "step": {
           "init": {

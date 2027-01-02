@@ -103,7 +103,7 @@
       "description": "Het tabblad Bibliotheek en de uitleentaken hebben Home Keeper versie {version} of nieuwer nodig. De kaart, de entiteiten en de diensten werken nu. Werk Home Keeper bij."
     },
     "wishlist_books_gone": {
-      "title": "Er zijn boeken verdwenen van {list}",
+      "title": "Er zijn boeken verdwenen van een takenlijst",
       "fix_flow": {
         "step": {
           "init": {

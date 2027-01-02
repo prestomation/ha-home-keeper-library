@@ -103,7 +103,7 @@
       "description": "The Library tab and the loan tasks need Home Keeper version {version} or later. The card, the entities and the services work now. Update Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Books are gone from {list}",
+      "title": "Books are gone from a to-do list",
       "fix_flow": {
         "step": {
           "init": {

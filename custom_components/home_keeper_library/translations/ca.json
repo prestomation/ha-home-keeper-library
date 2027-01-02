@@ -103,7 +103,7 @@
       "description": "La pestanya Biblioteca i les tasques de préstec necessiten Home Keeper versió {version} o posterior. La targeta, les entitats i els serveis ja funcionen. Actualitza Home Keeper."
     },
     "wishlist_books_gone": {
-      "title": "Han desaparegut llibres de {list}",
+      "title": "Han desaparegut llibres d'una llista de tasques",
       "fix_flow": {
         "step": {
           "init": {
