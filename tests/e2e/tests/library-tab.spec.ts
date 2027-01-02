@@ -232,6 +232,13 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     await tab.locator('[data-k="r-page"]').focus();
     await expect.poll(stored).toBe('2025-07-06');
     expect(sent).toEqual(['2025-05-06', '2025-07-06']);
+    // The user deletes each part. Chrome sends no event for the last one.
+    await started.focus();
+    for (const key of ['Backspace', 'ArrowRight', 'Backspace', 'ArrowRight', 'Backspace']) await page.keyboard.press(key);
+    await tab.locator('[data-k="r-page"]').focus();
+    await expect.poll(async () => (await stored()) ?? null).toBeNull();
+    await expect(started).toHaveValue('');
+    expect(sent).toEqual(['2025-05-06', '2025-07-06', null]);
   });
 
   for (const way of ['mouse', 'finger', 'space bar']) {

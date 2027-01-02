@@ -316,6 +316,26 @@ describe('book detail', () => {
       expect(sent()).toEqual([[true, null]]);
     });
 
+    it('can be removed part by part', async () => {
+      const { sent } = await open();
+      half(started());
+      change(started(), '');
+      // The last part goes, and the browser sends no event.
+      half(started(), false);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+      leave(started());
+      leave(started());
+      expect(sent()).toEqual([[true, null]]);
+    });
+
+    it('is not sent when the user only looks at the field', async () => {
+      const { sent } = await open();
+      leave(started());
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+    });
+
     it('stays when the user presses a status at once', async () => {
       const state = fixture();
       const fake = await mount(`/books/${bookId(state, 'The Lathe of Heaven')}`, { state });

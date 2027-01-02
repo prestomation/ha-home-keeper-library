@@ -213,6 +213,8 @@ export function watchPress(root: ShadowRoot, render: () => void): () => boolean 
   const release = () => pressed && endIn(CLICK_MS);
   root.addEventListener('pointerdown', (ev) => {
     const target = ev.target as Element;
+    // A right click opens a menu, which can hide the end of the press.
+    if ((ev as PointerEvent).button) return;
     if (!target.closest(PRESS) || target.closest('select')) return;
     start();
     window.addEventListener('pointerup', release, { once: true });

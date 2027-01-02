@@ -147,6 +147,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   /** Saves a date when the user stops to type. Chrome sends a change for each digit. */
   private readonly _saveDate = debounce((save: () => void) => save(), TYPED_MS);
   private _dateField: HTMLInputElement | undefined;
+  /** The date field whose last change was not complete. */
+  private _halfDate: HTMLInputElement | undefined;
   private readonly _search = debounce((q: string) => this._setFilter('q', q), 250);
 
   constructor() {
@@ -157,7 +159,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     this._dlg = this._root.getElementById('dlg')!;
     this._root.addEventListener('click', (ev) => this._onClick(ev as MouseEvent));
     this._mustWait = watchPress(this._root, () => this._render());
-    this._root.addEventListener('change', (ev) => void this._onChange(ev));
+    this._root.addEventListener('change', (ev) => void this._onChange(ev.target as HTMLInputElement));
     this._root.addEventListener('input', (ev) => this._onInput(ev));
     this._root.addEventListener('focusout', (ev) => this._onLeave(ev.target as HTMLInputElement));
     this._root.addEventListener('submit', (ev) => this._onSubmit(ev as SubmitEvent));
@@ -574,14 +576,17 @@ export class HomeKeeperLibraryTab extends HTMLElement {
 
   /** The focus leaves a field. */
   private _onLeave(el: HTMLInputElement): void {
+    if (el.dataset?.chg === 'reading-field' && el.type === 'date') {
+      // A date that is not complete is not saved, so show the stored one again. The next field
+      // gets the focus first.
+      if (isHalfDate(el)) setTimeout(() => this._render(), 0);
+      // Chrome sends no change when the user deletes the last part of a date.
+      else if (this._halfDate === el && !isUnchanged(el)) void this._onChange(el);
+    }
     this._saveDate.flush();
-    // A date that is not complete is not saved, so show the stored one again. The next field
-    // gets the focus first.
-    if (el.dataset?.chg === 'reading-field' && isHalfDate(el)) setTimeout(() => this._render(), 0);
   }
 
-  private async _onChange(ev: Event): Promise<void> {
-    const el = ev.target as HTMLInputElement;
+  private async _onChange(el: HTMLInputElement): Promise<void> {
     const kind = el.dataset?.chg;
     if (!kind) return;
     const value = el.type === 'checkbox' ? el.checked : el.value;
@@ -602,7 +607,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           if (this._dateField !== el) this._saveDate.flush();
           this._dateField = el;
           this._saveDate.cancel();
-          if (isHalfDate(el)) return;
+          this._halfDate = isHalfDate(el) ? el : undefined;
+          if (this._halfDate) return;
         }
         const v = el.dataset.num ? number : String(value) || null;
         // Chrome sends this event when a render removes the field. The route can then be at

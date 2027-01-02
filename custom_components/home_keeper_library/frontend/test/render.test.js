@@ -175,6 +175,12 @@ describe('watchPress', () => {
     }
   });
 
+  it('does not wait for a right click', () => {
+    const ev = new MouseEvent('pointerdown', { bubbles: true, button: 2 });
+    box.querySelector('button').dispatchEvent(ev);
+    expect(mustWait()).toBe(false);
+  });
+
   it('lets the handler of the click render', () => {
     const seen = [];
     root.addEventListener('click', () => seen.push(mustWait()));

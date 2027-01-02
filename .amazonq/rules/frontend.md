@@ -38,6 +38,7 @@ How the tab and the card work is in [frontend-tab-card](../../docs/design/fronte
   and the typed text (`dom.ts`).
 - Chrome sends `change` for each part of a date, with the value `''` while a part is missing. A date
   with no form is saved through `_saveDate` in `tab.ts`, and never while `dom.isHalfDate` is true.
+  It sends nothing when the user deletes the last part, so `_onLeave` looks at the field again.
 
 ## Bundles and the card
 
