@@ -130,6 +130,46 @@ test.describe('Book detail', { tag: '@responsive' }, () => {
     expect(await pageOf('Dune')).toBe(before);
   });
 
+  test('keeps what the user types key by key while the data refreshes', async ({ page }) => {
+    const sent: string[] = [];
+    page.on('websocket', (ws) =>
+      ws.on('framesent', ({ payload }) => {
+        if (String(payload).includes('home_keeper_library/set_reading')) sent.push(String(payload));
+      }),
+    );
+    const row = async () => (await bookByTitle(TITLE)).reading.alex;
+    const tab = await openTab(page, `/books/${bookId}`);
+    const started = tab.locator('[data-k="r-started"]');
+    await started.focus();
+    // Chrome sends `change` for each digit of the year.
+    await started.pressSequentially('03042024', { delay: 400 });
+    await expect(started).toHaveValue('2024-03-04');
+    await expect.poll(async () => (await row()).started).toBe('2024-03-04');
+    expect(sent.filter((text) => /"started":"0/.test(text))).toEqual([]);
+    const count = tab.locator('[data-k="r-count"]');
+    await count.selectText();
+    await page.keyboard.press('1');
+    await restoreReading(bookId, 'alex', { ...(await row()), page: 9 });
+    await expect(tab.locator('[data-k="r-page"]')).toHaveValue('9');
+    await page.keyboard.press('5');
+    await expect(count).toHaveValue('15');
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await row()).read_count).toBe(15);
+  });
+
+  test('a press that starts before a refresh and ends after it still works', async ({ page }) => {
+    const tab = await openTab(page, `/books/${bookId}`);
+    // The press takes the focus from the page field, and that saves the page.
+    await tab.locator('[data-k="r-page"]').fill('31');
+    const button = tab.locator('[data-k="star-4"]');
+    await button.hover();
+    await page.mouse.down();
+    await expect.poll(async () => (await bookByTitle(TITLE)).reading.alex.page).toBe(31);
+    await page.waitForTimeout(500);
+    await page.mouse.up();
+    await expect(tab.locator('.hkl-star.on')).toHaveCount(4);
+  });
+
   test('sets the reading status and the rating', async ({ page }) => {
     const tab = await openTab(page, `/books/${bookId}`);
     await expect(tab.locator('[data-k="rs-want"]')).toHaveAttribute('aria-pressed', 'true');

@@ -659,7 +659,7 @@ describe('scan', () => {
     fake.push();
     await flush();
     const now = $('[data-k="isbn-input"]');
-    expect(now).not.toBe(input);
+    expect(now).toBe(input);
     expect(now.value).toBe('978044');
     expect(el.shadowRoot.activeElement).toBe(now);
   });

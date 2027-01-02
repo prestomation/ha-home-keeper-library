@@ -143,10 +143,9 @@ export class LibraryApi {
   }
 }
 
-/** The text of a websocket error, for a toast or an inline message. */
+/** The text of an error of the websocket or of `hass.callApi`, for a toast or an inline message. */
 export function errorText(err: unknown): string {
-  if (err && typeof err === 'object' && 'message' in err) {
-    return String((err as { message: unknown }).message);
-  }
-  return String(err);
+  // `callApi` gives `{ error, status_code, body }`, and the message of the server is in the body.
+  const { message, error, body } = (err ?? {}) as { message?: unknown; error?: unknown; body?: { message?: unknown } | null };
+  return String(message ?? body?.message ?? error ?? err);
 }

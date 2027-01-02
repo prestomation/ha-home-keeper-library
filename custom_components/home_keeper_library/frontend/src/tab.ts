@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { type Control, isUnchanged, readNumber, recordOf, renderKeepFocus } from './dom';
+import { type Control, isUnchanged, readNumber, recordOf, renderKeepFocus, watchPress } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -30,6 +30,7 @@ import {
   csvRowCount,
   debounce,
   escapeHTML,
+  isPartOfYear,
   isbnFromEan,
   makeCodeGate,
   nextMiss,
@@ -115,6 +116,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   private _host: TabHost | null = null;
   private _route: TabRoute = parseRoute('');
   private _lib: Lib | null = null;
+  /** Whether a render must wait for the end of a press. */
+  private readonly _mustWait: () => boolean;
   private _idx: Index | null = null;
   private _error = '';
   private _lang = '';
@@ -149,6 +152,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     this._main = this._root.getElementById('main')!;
     this._dlg = this._root.getElementById('dlg')!;
     this._root.addEventListener('click', (ev) => this._onClick(ev as MouseEvent));
+    this._mustWait = watchPress(this._root, () => this._render());
     this._root.addEventListener('change', (ev) => void this._onChange(ev));
     this._root.addEventListener('input', (ev) => this._onInput(ev));
     this._root.addEventListener('submit', (ev) => this._onSubmit(ev as SubmitEvent));
@@ -380,6 +384,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   }
 
   private _render(): void {
+    if (this._mustWait()) return;
     const ctx = this._ctx();
     const foot = `<div class="hkl-foot">${escapeHTML(t('common.version', { version: PANEL_VERSION }))}</div>`;
     if (!ctx) {
@@ -579,6 +584,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         this._render();
         return;
       case 'reading-field': {
+        if (el.type === 'date' && isPartOfYear(el.value)) return;
         const v = el.dataset.num ? number : String(value) || null;
         // Chrome sends this event when a render removes the field. The route can then be at
         // another book, so the field tells its own book and person.

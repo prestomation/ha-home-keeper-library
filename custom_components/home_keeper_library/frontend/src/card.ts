@@ -5,7 +5,7 @@
 // comes from `get_state`, which the backend projects for a non-admin user.
 
 import { errorText, LibraryApi } from './api';
-import { isUnchanged, renderKeepFocus } from './dom';
+import { isUnchanged, renderKeepFocus, watchPress } from './dom';
 import { formatAgo, formatNumber, setLanguage, t, tn } from './i18n';
 import { cover, personDot, statusLabel, wireCovers } from './markup';
 import { TOKENS } from './styles';
@@ -102,6 +102,8 @@ export class HomeKeeperLibraryCard extends HTMLElement {
   private _api?: LibraryApi;
   private _config: CardConfig = { type: `custom:${CARD_TAG}` };
   private _lib: Lib | null = null;
+  /** Whether a render must wait for the end of a press. */
+  private readonly _mustWait: () => boolean;
   private _idx: Index | null = null;
   private _error = '';
   private _q = '';
@@ -119,6 +121,7 @@ export class HomeKeeperLibraryCard extends HTMLElement {
     this._root = this.attachShadow({ mode: 'open' });
     this._root.innerHTML = `<style>${CARD_CSS}</style><ha-card><div class="c"></div></ha-card>`;
     this._body = this._root.querySelector('.c')!;
+    this._mustWait = watchPress(this._root, () => this._render());
     this._root.addEventListener('click', (ev) => void this._onClick(ev));
     this._root.addEventListener('input', (ev) => {
       const el = ev.target as HTMLInputElement;
@@ -223,6 +226,7 @@ export class HomeKeeperLibraryCard extends HTMLElement {
   }
 
   private _render(): void {
+    if (this._mustWait()) return;
     const lib = this._lib;
     const idx = this._idx;
     if (!lib || !idx) {

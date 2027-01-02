@@ -23,6 +23,12 @@ import type {
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether the year of the date *value* is not complete. While the user types 2024, a date field
+ * sends a change for 0002, 0020 and 0202 too.
+ */
+export const isPartOfYear = (value: string): boolean => value.startsWith('0');
+
 /** Escape user text before it goes into innerHTML. */
 export function escapeHTML(value: unknown): string {
   return String(value ?? '')
