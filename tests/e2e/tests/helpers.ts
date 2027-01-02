@@ -86,6 +86,12 @@ export function userState(): Promise<Record<string, any>> {
   return withWs('user', (ws) => ws.call({ type: 'home_keeper_library/get_state' }));
 }
 
+/** Match a URL that ends with *path* of the tab. Home Keeper 0.37.0 and later encode each
+ *  segment of the path 1 more time. */
+export function tabUrl(path: string): (url: URL) => boolean {
+  return ({ pathname }) => pathname.endsWith(path) || decodeURIComponent(pathname).endsWith(path);
+}
+
 /**
  * A Goodreads export (made up) as Goodreads writes it: a BOM, accents, a review with line
  * breaks in quotes, and "Owned Copies" 0 in each row.
