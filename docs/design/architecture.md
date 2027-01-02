@@ -89,7 +89,7 @@ resource.
 `api_surface.SERVICE_NAMES`. Each sync, the queue and the Home Keeper link stop through
 `entry.async_on_unload`. The link removes the tab. The static path and the card resource
 stay, because most unloads are half of a reload. `async_remove_entry` deletes the card
-resource when the integration is removed.
+resource and the repair issue when the integration is removed.
 
 ### Config entry
 
