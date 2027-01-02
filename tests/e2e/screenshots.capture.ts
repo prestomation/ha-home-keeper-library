@@ -142,6 +142,19 @@ async function openLendError(page: Page): Promise<void> {
   await expect(dialog.locator('.hkl-error')).toBeVisible();
 }
 
+/** The edit dialog of a copy, with a price that is no number. */
+async function openPriceError(page: Page): Promise<void> {
+  const copy = (await adminState()).copies.find((c: any) => c.price != null);
+  if (!copy) throw new Error('no copy with a price in the seed');
+  const tab = await openTab(page, `/books/${copy.book_id}`);
+  await coversLoaded(page);
+  await tab.locator(`[data-k="ec-${copy.id}"]`).click();
+  const dialog = tab.locator('.hkl-dialog');
+  await dialog.locator('[name="price"]').fill('12 EUR');
+  await dialog.locator('[data-k="d-submit"]').click();
+  await expect(dialog.locator('.hkl-field-error')).toBeVisible();
+}
+
 /** The Open Library account card in Settings, scrolled into view. */
 async function openLibraryCard(page: Page): Promise<Locator> {
   const tab = await openTab(page, '/settings');
@@ -264,6 +277,8 @@ test('capture the Library screenshots', async ({ page, browser }) => {
   await page.setViewportSize(DESKTOP_SHOT);
   await openLendError(page);
   await shot(page, 'dialog-error-desktop');
+  await openPriceError(page);
+  await shot(page, 'price-error-desktop');
 
   // Rooms and shelves.
   await openTab(page, '/shelves');
@@ -333,6 +348,8 @@ test('capture the Library screenshots', async ({ page, browser }) => {
 
   await openLendError(page);
   await shot(page, 'dialog-error-mobile');
+  await openPriceError(page);
+  await shot(page, 'price-error-mobile');
 
   await openTab(page, '/shelves');
   await shot(page, 'shelves-mobile');

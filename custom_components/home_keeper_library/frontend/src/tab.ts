@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { renderKeepFocus } from './dom';
+import { type Control, isUnchanged, readNumber, renderKeepFocus } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -30,13 +30,11 @@ import {
   csvRowCount,
   debounce,
   escapeHTML,
-  intOrNull,
   isbnFromEan,
   makeCodeGate,
   nextMiss,
   normalizeIsbn,
   normalizeState,
-  numberOrNull,
   parseRoute,
   readFilters,
   readingOf,
@@ -570,6 +568,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const value = el.type === 'checkbox' ? el.checked : el.value;
     const key = el.dataset.key ?? '';
     const id = el.dataset.id ?? '';
+    const number = el.dataset.num ? this._number(el) : null;
+    if (number === undefined) return;
     switch (kind) {
       case 'filter':
         this._setFilter(key, String(value));
@@ -579,7 +579,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         this._render();
         return;
       case 'reading-field': {
-        const v = key === 'page' || key === 'read_count' ? intOrNull(value) : String(value) || null;
+        const v = el.dataset.num ? number : String(value) || null;
         await this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v });
         return;
       }
@@ -598,7 +598,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       case 'person': {
         const fields: Fields = { person_id: id };
         if (key === 'share_reading') fields.share_reading = Boolean(value);
-        if (key === 'yearly_goal') fields.yearly_goal = intOrNull(value);
+        if (key === 'yearly_goal') fields.yearly_goal = number;
         if (key === 'wishlist_todo') fields.wishlist_todo = String(value) || null;
         await this._run('set_person_settings', fields, t('settings.saved'));
         return;
@@ -899,11 +899,13 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   private async _saveNotes(form: HTMLFormElement): Promise<void> {
     const book = this._book();
     if (!book) return;
-    const text = (form.elements.namedItem('text') as HTMLTextAreaElement).value;
+    const input = form.elements.namedItem('text') as HTMLTextAreaElement;
+    const text = input.value;
     const saved =
-      this._ui.notesTab === 'shared'
+      isUnchanged(input) ||
+      (this._ui.notesTab === 'shared'
         ? await this._run('update_book', { book_id: book.id, shared_notes: text })
-        : await this._setReading({ private_notes: text });
+        : await this._setReading({ private_notes: text }));
     // If the save fails, the editor stays open with the text.
     if (saved) this._ui.editNotes = false;
     this._render();
@@ -920,6 +922,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       this._render();
       return;
     }
+    // The secret key does not stay in the page.
+    (form.elements.namedItem('secret_key') as HTMLInputElement).value = '';
     this._ui.olBusy = true;
     this._ui.olError = '';
     this._ui.olAccess = access;
@@ -950,7 +954,9 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       this._toast(t('settings.currency_bad'));
       return;
     }
-    if (currency === this._lib?.currency) return;
+    const unchanged = isUnchanged(input);
+    input.value = currency;
+    if (unchanged || currency === this._lib?.currency) return;
     await this._run('set_settings', { currency }, t('settings.saved'));
   }
 
@@ -982,13 +988,34 @@ export class HomeKeeperLibraryTab extends HTMLElement {
 
   // ── Dialog submit ──────────────────────────────────────────────────────────
 
+  /** The number in a field, or null if it is empty. A bad one gets a message, and the result is undefined. */
+  private _number(input: HTMLInputElement): number | null | undefined {
+    return readNumber(input, input.dataset.num === 'decimal' ? t('dialog.need_number') : t('dialog.need_whole_number'));
+  }
+
   private async _submitDialog(form: HTMLFormElement, coverAsked = false): Promise<void> {
     const state = this._dialog;
     if (!state || state.busy) return;
     const data = new FormData(form);
     const str = (name: string) => String(data.get(name) ?? '').trim();
     const on = (name: string) => data.get(name) === 'on';
+    const unchanged = (name: string) => isUnchanged(form.elements.namedItem(name) as Control);
+    /** Send only the *fields* that the user changed. The server keeps the others. */
+    const update = async (service: string, id: Fields, fields: Fields, more: Fields = {}) => {
+      const changed = Object.entries(fields).filter(([name]) => !unchanged(name));
+      const all = { ...Object.fromEntries(changed), ...more };
+      if (Object.keys(all).length) await this._api!.call(service, { ...id, ...all });
+    };
     const d = state.dialog;
+    const fieldsOfNumbers = [...form.querySelectorAll<HTMLInputElement>('input[data-num]')];
+    const numbers = Object.fromEntries(fieldsOfNumbers.map((input) => [input.name, this._number(input)]));
+    const bad = fieldsOfNumbers.find((input) => numbers[input.name] === undefined);
+    if (bad) {
+      // The field can be in a closed part of the form.
+      bad.closest('details')?.setAttribute('open', '');
+      bad.focus();
+      return;
+    }
     if (d.kind === 'scan-title' && !coverAsked) {
       // A new photo deletes the custom photo that the book has now. Ask before anything is saved.
       const cover = data.get('cover');
@@ -1024,32 +1051,36 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           break;
         }
         case 'edit-book': {
+          const book = this._idx?.book.get(d.bookId);
           const isbn = str('isbn');
-          const series = str('series_name');
+          const list = (name: 'authors' | 'subjects' | 'tags') => splitList(str(name), book?.[name]);
           const fields: Fields = {
-            book_id: d.bookId,
             title: str('title'),
             subtitle: str('subtitle'),
-            authors: splitList(str('authors')),
+            authors: list('authors'),
             publisher: str('publisher'),
             published: str('published'),
-            pages: intOrNull(str('pages')),
+            pages: numbers.pages,
             language: str('language') || null,
-            series: series ? { name: series, number: numberOrNull(str('series_number')) } : null,
-            subjects: splitList(str('subjects')),
-            tags: splitList(str('tags')),
+            subjects: list('subjects'),
+            tags: list('tags'),
             description: str('description'),
           };
-          if (isbn) {
-            const norm = normalizeIsbn(isbn);
-            if (!norm) throw new Error(t('scan.bad_isbn'));
-            fields.isbn13 = norm;
-          } else {
-            fields.isbn13 = null;
-            fields.isbn10 = null;
+          // These fields of the book do not have 1 control each.
+          const more: Fields = {};
+          if (!unchanged('series_name') || !unchanged('series_number')) {
+            // The server stores both parts together, so the other part is the one that it has now.
+            const name = unchanged('series_name') ? book?.series?.name : str('series_name');
+            const number = unchanged('series_number') ? book?.series?.number : str('series_number');
+            more.series = name ? { name, number: number || null } : null;
           }
-          if (on('details_done')) fields.needs_details = false;
-          await api.call('update_book', fields);
+          if (!unchanged('isbn')) {
+            more.isbn13 = isbn ? normalizeIsbn(isbn) : null;
+            if (isbn && !more.isbn13) throw new Error(t('scan.bad_isbn'));
+            if (!isbn) more.isbn10 = null;
+          }
+          if (on('details_done')) more.needs_details = false;
+          await update('update_book', { book_id: d.bookId }, fields, more);
           break;
         }
         case 'scan-title': {
@@ -1063,13 +1094,10 @@ export class HomeKeeperLibraryTab extends HTMLElement {
           for (const name of ['subtitle', 'publisher', 'published']) if (str(name)) fields[name] = str(name);
           const authors = splitList(str('authors'));
           if (authors.length) fields.authors = authors;
-          const pages = intOrNull(str('pages'));
-          if (pages !== null) fields.pages = pages;
+          if (numbers.pages !== null) fields.pages = numbers.pages;
           await api.call('update_book', fields);
           const format = str('format');
-          if (d.copyId && format && format !== this._idx?.copy.get(d.copyId)?.format) {
-            await api.call('update_copy', { copy_id: d.copyId, format });
-          }
+          if (d.copyId && format) await update('update_copy', { copy_id: d.copyId }, { format });
           if (photo) {
             const fileId = await api.uploadCover(photo);
             await api.call('set_cover', { book_id: d.bookId, kind: 'custom', file_id: fileId });
@@ -1089,23 +1117,23 @@ export class HomeKeeperLibraryTab extends HTMLElement {
             condition: str('condition') || null,
             acquired: str('acquired') || null,
             acquired_from: str('acquired_from'),
-            price: numberOrNull(str('price')),
-            value: numberOrNull(str('value')),
+            price: numbers.price,
+            value: numbers.value,
             signed: on('signed'),
             first_edition: on('first_edition'),
             note: str('note'),
           };
           const shelf = str('shelf_id') || null;
           if (d.copyId) {
-            await api.call('update_copy', { copy_id: d.copyId, ...fields });
-            if ((this._idx?.copy.get(d.copyId)?.shelf_id ?? null) !== shelf) await api.call('move_copy', { copy_id: d.copyId, shelf_id: shelf });
+            await update('update_copy', { copy_id: d.copyId }, fields);
+            await update('move_copy', { copy_id: d.copyId }, { shelf_id: shelf });
           } else {
             await api.call('add_copy', { book_id: d.bookId, shelf_id: shelf, ...fields });
           }
           break;
         }
         case 'move':
-          await api.call('move_copy', { copy_id: d.copyId, shelf_id: str('shelf_id') || null });
+          await update('move_copy', { copy_id: d.copyId }, { shelf_id: str('shelf_id') || null });
           break;
         case 'set-shelf': {
           const shelf = str('shelf_id') || null;
@@ -1158,7 +1186,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         case 'room': {
           const fields = { name: str('name'), area_id: str('area_id') || null };
           if (!fields.name) throw new Error(t('dialog.need_name'));
-          if (d.roomId) await api.call('update_room', { room_id: d.roomId, ...fields });
+          if (d.roomId) await update('update_room', { room_id: d.roomId }, fields);
           else {
             const res = await api.call('add_room', fields);
             const roomId = replyId(res, 'room');
@@ -1169,11 +1197,11 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         case 'bookcase': {
           const fields = { name: str('name'), note: str('note') };
           if (!fields.name) throw new Error(t('dialog.need_name'));
-          if (d.bookcaseId) await api.call('update_bookcase', { bookcase_id: d.bookcaseId, ...fields });
+          if (d.bookcaseId) await update('update_bookcase', { bookcase_id: d.bookcaseId }, fields);
           else {
             const res = await api.call('add_bookcase', { room_id: d.roomId, ...fields });
             const caseId = replyId(res, 'bookcase');
-            const n = Math.min(20, intOrNull(str('shelves')) ?? 0);
+            const n = Math.min(20, numbers.shelves ?? 0);
             for (let i = 1; caseId && i <= n; i++) {
               await api.call('add_shelf', { bookcase_id: caseId, name: t('dialog.shelf_default', { n: i }), order: i });
             }
@@ -1183,7 +1211,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         case 'shelf': {
           const name = str('name');
           if (!name) throw new Error(t('dialog.need_name'));
-          if (d.shelfId) await api.call('update_shelf', { shelf_id: d.shelfId, name });
+          if (d.shelfId) await update('update_shelf', { shelf_id: d.shelfId }, { name });
           else {
             const order = (this._lib?.shelves.filter((s) => s.bookcase_id === d.bookcaseId).length ?? 0) + 1;
             await api.call('add_shelf', { bookcase_id: d.bookcaseId, name, order });

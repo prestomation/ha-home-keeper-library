@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: e4bac4c20f73
+source_hash: 382b596e2438
 ---
 
 # Tab and card
@@ -84,14 +84,13 @@ closes a websocket that gets a message of 4 MB or more.
 
 ### The tab
 
-The Home Keeper panel sets `hass`, `narrow`, `route` and `host` on
-`home-keeper-library-tab`. `route.path` is the path after `/home-keeper/library`.
-`utils.parseRoute` turns it into a view, an id and the filters, and `utils.buildPath` is
-the inverse. The host gives the tab only the path and drops a `?query`. So the filters
-are `;key=value` parameters on the last segment, as in `/books;q=le%20guin;status=read`.
-`parseRoute` also reads a `?query`, and a parameter wins over it. The tab moves only with
-`host.navigate` and shows notices with `host.showToast`. A loan links to the URL of
-`host.taskLink`, and a click uses `host.openTask` if the host has it.
+The Home Keeper panel sets `hass`, `narrow`, `route` and `host` on `home-keeper-library-tab`.
+`route.path` is the path after `/home-keeper/library`. `utils.parseRoute` turns it into a view, an
+id and the filters, and `utils.buildPath` is the inverse. The host gives the tab only the path and
+drops a `?query`. So the filters are `;key=value` parameters on the last segment, as in
+`/books;q=le%20guin;status=read`. `parseRoute` also reads a `?query`, and a parameter wins over it.
+The tab moves only with `host.navigate` and shows notices with `host.showToast`. A loan links to the
+URL of `host.taskLink`, and a click uses `host.openTask` if the host has it.
 
 | Path | View | Module |
 |---|---|---|
@@ -105,10 +104,11 @@ The book filters are `q`, `status`, `room`, `shelf`, `reader`, `subject`, `owned
 `view`. `utils.filterBooks` and `sortBooks` apply them. An admin gets `status=not_on_ol`, the books
 to [send](open-library-contribute.md). Each view is a free function over `ViewCtx` (`tab-types.ts`)
 that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the focus, the caret,
-the typed text and the camera video. A delegated listener for each event type reads the `data-act`,
+unsaved text and the camera video. A delegated listener for each event type reads the `data-act`,
 `data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
-layer, so a data push does not clear a form. An error keeps the typed input. A delete asks first
-([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) has no close button.
+layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message at text
+that is no number. A save sends only the changed fields (`dom.isUnchanged`). A delete asks
+first ([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) cannot close.
 
 ### The card
 

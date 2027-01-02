@@ -1,7 +1,9 @@
 // A render helper that keeps the focus and the caret across an innerHTML render.
 // Every control has a stable `data-k` attribute for this.
 
-/** The input types that keep what the user types across a render. */
+import { parseNumber, parseWhole } from './utils';
+
+/** The input types that keep what the user types across a render, also with no form. */
 const TEXT_TYPES = ['text', 'search', 'number', 'date'];
 
 /** The elements from the child of *top* down to *el*. */
@@ -46,31 +48,83 @@ export function replaceKeeping(container: HTMLElement, html: string, keep: strin
   return true;
 }
 
+export type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
+
 /**
- * Set *html* into *container* and give the focus back to the same control. The
- * focused text field also keeps its value, so a render that a store change or a
- * camera error starts does not remove what the user is typing. If *keep* is a
- * selector, the element that matches it stays in the page (`replaceKeeping`).
+ * Whether *control* still has the value of its markup. A save must not send such a field: the
+ * record can have a newer value, from another user or from a lookup, and a field can show less
+ * than the record has. A browser shows a text with 2 lines in 1 line, so a new control does too.
+ */
+export function isUnchanged(control: Control): boolean {
+  if (control instanceof HTMLInputElement && control.type === 'checkbox') return control.checked === control.defaultChecked;
+  const fresh = control.cloneNode(true) as Control;
+  if (!(control instanceof HTMLSelectElement)) fresh.value = control.defaultValue;
+  return control.value === fresh.value;
+}
+
+/**
+ * The number in the field *input*, or null if it is empty. If the text is not a number,
+ * this shows *message* below the field and returns undefined. The text stays.
+ */
+export function readNumber(input: HTMLInputElement, message: string): number | null | undefined {
+  const id = `${input.dataset.k}-error`;
+  const parent = input.parentElement!;
+  parent.querySelector('.hkl-field-error')?.remove();
+  input.removeAttribute('aria-invalid');
+  input.removeAttribute('aria-describedby');
+  const number = input.dataset.num === 'decimal' ? parseNumber(input.value, input.defaultValue) : parseWhole(input.value);
+  // A number field of the browser has the value '' while it shows text that is no number.
+  if (number !== undefined && !input.validity.badInput) return number;
+  input.setAttribute('aria-invalid', 'true');
+  input.setAttribute('aria-describedby', id);
+  const note = document.createElement('span');
+  note.className = 'hkl-field-error';
+  note.id = id;
+  note.setAttribute('role', 'alert');
+  note.textContent = message;
+  input.after(note);
+  return undefined;
+}
+
+/**
+ * The controls in *container* with a change that is not saved: each one in a form, and the
+ * text field *active* that has the focus. Any other control saves its change at once.
+ */
+function unsaved(container: HTMLElement, active: Element | null): Control[] {
+  const controls = [...container.querySelectorAll<Control>('input[data-k], textarea[data-k], select[data-k]')];
+  return controls.filter((c) => {
+    const isText = c instanceof HTMLTextAreaElement || TEXT_TYPES.includes(c.type);
+    return (c.form || (isText && c === active)) && c.type !== 'file' && !isUnchanged(c);
+  });
+}
+
+/** The record that the form of *control* edits. Text for 1 person must not go to another one. */
+const recordOf = (control: Control): string | undefined => control.form?.dataset.of;
+
+/**
+ * Set *html* into *container* and give the focus back to the same control. A control with an
+ * unsaved change keeps it, so a render that a store change or a camera error starts does not
+ * remove what the user typed. A field with no change gets the new value, so a later save cannot
+ * send the old one. If *keep* is a selector, the element that matches it stays in the page
+ * (`replaceKeeping`).
  */
 export function renderKeepFocus(root: ShadowRoot, container: HTMLElement, html: string, keep?: string): void {
-  const active = root.activeElement as HTMLElement | null;
-  const inside = Boolean(active && container.contains(active));
-  const key = inside ? active?.dataset.k : undefined;
-  let sel: [number | null, number | null] | null = null;
-  let typed: string | null = null;
-  if (inside && active instanceof HTMLInputElement && TEXT_TYPES.includes(active.type)) {
-    typed = active.value;
-    if (['text', 'search'].includes(active.type)) sel = [active.selectionStart, active.selectionEnd];
-  } else if (inside && active instanceof HTMLTextAreaElement) {
-    typed = active.value;
-  }
+  const focused = root.activeElement as HTMLElement | null;
+  const active = focused && container.contains(focused) ? focused : null;
+  const key = active?.dataset.k;
+  const sel: [number | null, number | null] | null =
+    active instanceof HTMLInputElement && ['text', 'search'].includes(active.type) ? [active.selectionStart, active.selectionEnd] : null;
+  const changed = unsaved(container, active);
+  const find = (k: string) => container.querySelector<HTMLElement>(`[data-k="${CSS.escape(k)}"]`);
   if (!keep || !replaceKeeping(container, html, keep)) container.innerHTML = html;
-  if (!key) return;
-  const el = container.querySelector<HTMLElement>(`[data-k="${CSS.escape(key)}"]`);
-  if (!el) return;
-  if (typed !== null && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.type === (active as HTMLInputElement).type) {
-    el.value = typed;
+  for (const old of changed) {
+    const el = find(old.dataset.k!) as Control | null;
+    if (!el || el.type !== old.type || recordOf(el) !== recordOf(old)) continue;
+    if (el instanceof HTMLInputElement && el.type === 'checkbox') el.checked = (old as HTMLInputElement).checked;
+    else el.value = old.value;
   }
+  const el = key ? find(key) : null;
+  if (!el) return;
   el.focus();
   if (sel && el instanceof HTMLInputElement) {
     try {

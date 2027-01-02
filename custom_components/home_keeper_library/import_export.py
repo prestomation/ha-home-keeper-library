@@ -115,6 +115,10 @@ EXCLUDED_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
             "todo_summary",
             "the text of that item, until the wishlist sync finds the item",
         ),
+        (
+            "todo_late",
+            "whether that item can still come after a call with no answer",
+        ),
     ),
 }
 

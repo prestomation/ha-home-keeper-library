@@ -308,17 +308,12 @@ describe('book detail', () => {
     const dlg = el.shadowRoot.getElementById('dlg');
     dlg.querySelector('[name="authors"]').value = 'Frank Herbert, Someone Else';
     dlg.querySelector('[name="isbn"]').value = '0-441-47812-3';
-    dlg.querySelector('[name="series_name"]').value = 'Dune';
-    dlg.querySelector('[name="series_number"]').value = '1';
     dlg.querySelector('[data-k="d-submit"]').click();
     await flush();
     expect(fake.calls('update_book')[0]).toMatchObject({
       book_id: id,
-      title: 'Dune',
       authors: ['Frank Herbert', 'Someone Else'],
       isbn13: '9780441478125',
-      series: { name: 'Dune', number: 1 },
-      pages: 688,
     });
     expect(dlg.innerHTML).toBe('');
   });
@@ -341,12 +336,110 @@ describe('book detail', () => {
     expect([...dlg.querySelectorAll('.hkl-error')].map((e) => e.textContent)).toEqual(['Not allowed 2']);
   });
 
+  it('shows a message at a price that is no number, and saves nothing', async () => {
+    const state = fixture();
+    const copy = state.copies.find((c) => c.book_id === bookId(state, 'Dune'));
+    Object.assign(copy, { price: 1.234, value: 20 });
+    const fake = await mount(`/books/${copy.book_id}`, { state });
+    $(`[data-k="ec-${copy.id}"]`).click();
+    const dlg = el.shadowRoot.getElementById('dlg');
+    const value = dlg.querySelector('[name="value"]');
+    const submit = async () => {
+      dlg.querySelector('[data-k="d-submit"]').click();
+      await flush();
+    };
+    for (const bad of ['$15', '12 EUR', '1,234']) {
+      value.value = bad;
+      await submit();
+      expect(fake.calls('update_copy')).toHaveLength(0);
+      const notes = dlg.querySelectorAll('.hkl-field-error');
+      expect([...notes].map((n) => n.textContent)).toEqual(['Enter only a number, such as 1234.50.']);
+      expect(notes[0].parentElement).toBe(value.parentElement);
+      expect(value.getAttribute('aria-describedby')).toBe(notes[0].id);
+      expect(value.getAttribute('aria-invalid')).toBe('true');
+      expect(value.value).toBe(bad);
+      expect(el.shadowRoot.activeElement).toBe(value);
+    }
+    value.value = '1.234,50';
+    await submit();
+    // The price did not change, so 1.234 is no bad text, and the form does not send it.
+    expect(fake.calls('update_copy')[0]).toEqual({ type: 'home_keeper_library/update_copy', copy_id: copy.id, value: 1234.5 });
+    expect(dlg.innerHTML).toBe('');
+  });
+
+  it('removes a price only from an empty field', async () => {
+    const state = fixture();
+    const copy = state.copies.find((c) => c.book_id === bookId(state, 'Dune'));
+    copy.price = 5;
+    const fake = await mount(`/books/${copy.book_id}`, { state });
+    $(`[data-k="ec-${copy.id}"]`).click();
+    const dlg = el.shadowRoot.getElementById('dlg');
+    dlg.querySelector('[name="price"]').value = '';
+    dlg.querySelector('[data-k="d-submit"]').click();
+    await flush();
+    expect(fake.calls('update_copy')[0].price).toBeNull();
+  });
+
+  it('opens the closed part of a title sheet that has the bad field', async () => {
+    const state = fixture();
+    await mount(`/books/${bookId(state, 'Dune')}`);
+    el._openDialog({ kind: 'scan-title', key: 1, bookId: bookId(state, 'Dune'), copyId: null, isbn: '9780441478125' });
+    const dlg = el.shadowRoot.getElementById('dlg');
+    dlg.querySelector('[data-k="d-submit"]').disabled = false;
+    dlg.querySelector('[name="title"]').value = 'Dune';
+    const pages = dlg.querySelector('[name="pages"]');
+    Object.defineProperty(pages, 'validity', { value: { badInput: true } });
+    const details = pages.closest('details');
+    expect(details.open).toBe(false);
+    dlg.querySelector('[data-k="d-submit"]').click();
+    await flush();
+    expect(details.open).toBe(true);
+    expect(details.querySelector('.hkl-field-error')).not.toBeNull();
+  });
+
+  it('keeps a series number with text', async () => {
+    const state = fixture();
+    const fake = await mount(`/books/${bookId(state, 'Dune')}`);
+    $('[data-k="edit-book"]').click();
+    const dlg = el.shadowRoot.getElementById('dlg');
+    dlg.querySelector('[name="series_name"]').value = 'Dune';
+    dlg.querySelector('[name="series_number"]').value = '3a';
+    dlg.querySelector('[data-k="d-submit"]').click();
+    await flush();
+    expect(fake.calls('update_book')[0].series).toEqual({ name: 'Dune', number: '3a' });
+  });
+
+  it('does not delete the pages or the read count because of text that is no number', async () => {
+    const state = fixture();
+    const fake = await mount(`/books/${bookId(state, 'Dune')}`);
+    // A browser gives '' for such text in a number field, and sets badInput.
+    const spoil = (input) => Object.defineProperty(input, 'validity', { value: { badInput: true } });
+    for (const [k, value] of [['r-count', '1.5'], ['r-page', '']]) {
+      const input = $(`[data-k="${k}"]`);
+      if (!value) spoil(input);
+      change(input, value);
+      await flush();
+      expect($(`[data-k="${k}"] + .hkl-field-error`).textContent).toBe('Enter a whole number.');
+    }
+    expect(fake.calls('set_reading')).toHaveLength(0);
+    $('[data-k="edit-book"]').click();
+    const dlg = el.shadowRoot.getElementById('dlg');
+    const pages = dlg.querySelector('[name="pages"]');
+    spoil(pages);
+    pages.value = '';
+    dlg.querySelector('[data-k="d-submit"]').click();
+    await flush();
+    expect(fake.calls('update_book')).toHaveLength(0);
+    expect(dlg.querySelector('.hkl-field-error').textContent).toBe('Enter a whole number.');
+  });
+
   it('disables the submit button while the call runs, and a late reply leaves a new dialog open', async () => {
     const state = fixture();
     let finish;
     await mount(`/books/${bookId(state, 'Dune')}`, { replies: { update_book: () => new Promise((r) => (finish = r)) } });
     $('[data-k="edit-book"]').click();
     const dlg = el.shadowRoot.getElementById('dlg');
+    dlg.querySelector('[name="title"]').value = 'New';
     dlg.querySelector('[data-k="d-submit"]').click();
     await flush();
     expect(dlg.querySelector('[data-k="d-submit"]').disabled).toBe(true);

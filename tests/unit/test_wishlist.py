@@ -197,14 +197,22 @@ def test_a_book_that_waits_for_its_item_takes_no_orphan() -> None:
 
 def _apply(state: dict, plan) -> list[str]:
     """Apply a plan that is made for *state* as it is now."""
+    return w.apply_plan(state, _now(state, plan))
+
+
+def _now(state: dict, plan) -> w.SyncPlan:
     plan.entries = {k: dict(b["wishlist"] or {}) for k, b in state["books"].items()}
-    return w.apply_plan(state, plan)
+    return plan
 
 
 def test_apply_plan() -> None:
     state = _state()
     entry = state["books"]["dune"]["wishlist"]
-    assert _apply(state, w.SyncPlan(adds=[w.AddOp("dune", LIST, "x")])) == []
+    add = w.AddOp("dune", LIST, "x")
+    assert w.begin_add(state, _now(state, w.SyncPlan(adds=[add])), add)
+    assert entry["todo_late"] is True
+    assert _apply(state, w.SyncPlan(adds=[add])) == []
+    assert "todo_late" not in entry
     assert (entry["todo_entity"], entry["todo_uid"]) == (LIST, None)
     assert entry["todo_summary"] == "x"
     assert _apply(state, w.SyncPlan(binds=[w.BindOp("dune", LIST, "u1")])) == []
@@ -298,11 +306,62 @@ def test_a_row_drops_only_its_own_text() -> None:
 
 def test_an_item_for_a_book_that_left_during_the_call_is_an_orphan() -> None:
     state = _state()
+    add = w.AddOp("dune", LIST, "x")
+    plan = _now(state, w.SyncPlan(adds=[add]))
+    assert w.begin_add(state, plan, add)
+    w.orphan_item(state, state["books"]["dune"]["wishlist"])
     state["books"]["dune"]["wishlist"] = None
-    adds = [w.AddOp("dune", LIST, "x"), w.AddOp("no", LIST, "y")]
-    assert _apply(state, w.SyncPlan(adds=adds)) == []
-    rows = [{"entity_id": LIST, "uid": None, "summary": text} for text in "xy"]
-    assert state["todo_orphans"] == rows
+    row = {"entity_id": LIST, "uid": None, "summary": "x"}
+    assert state["todo_orphans"] == [row]
+    assert w.apply_plan(state, plan) == []
+    assert state["todo_orphans"] == [row]
+    # The book comes back. The item is the one of the row, and not of the new entry.
+    new = m.build_wishlist("p", buy=True, now="x")
+    state["books"]["dune"]["wishlist"] = dict(new)
+    assert w.apply_plan(state, plan) == []
+    assert state["books"]["dune"]["wishlist"] == new
+
+
+def test_no_add_starts_for_an_entry_that_changed() -> None:
+    state = _state()
+    add = w.AddOp("dune", LIST, "x")
+    plan = _now(state, w.SyncPlan(adds=[add]))
+    state["books"]["dune"]["wishlist"]["buy"] = False
+    before = m.clone(state)
+    assert not w.begin_add(state, plan, add) and state == before
+    state["books"]["dune"]["wishlist"] = None
+    assert not w.begin_add(state, plan, add)
+    assert not w.begin_add(state, plan, w.AddOp("no", LIST, "x"))
+
+
+def test_a_late_item_that_does_not_come_is_added_again() -> None:
+    """The user did not delete it, so Buy stays on."""
+    state = _state()
+    add = w.AddOp("dune", LIST, "Old title")
+    assert w.begin_add(state, _now(state, w.SyncPlan(adds=[add])), add)
+    plan = _plan(state, {LIST: []})
+    assert plan.empty
+    plan = _plan(state, {LIST: []}, now=w.ABSENT_SECONDS, absent=plan.absent)
+    assert plan.unbinds == [w.UnbindOp("dune")]
+    assert w.apply_plan(state, plan) == []
+    entry = state["books"]["dune"]["wishlist"]
+    assert entry["buy"] is True and entry["todo_entity"] is None
+    assert "todo_late" not in entry and "todo_summary" not in entry
+    assert [op.book_id for op in _plan(state, {LIST: []}).adds] == ["dune"]
+    # The item can still come after that time. It is the item of the book then.
+    found = _plan(state, {LIST: [_item("u", "Old title")]})
+    assert found.find_orphans == [w.FindOrphanOp(LIST, "Old title", "u")]
+
+
+def test_a_deleted_item_with_an_old_late_mark_turns_buy_off() -> None:
+    """Version 0.5.0b3 links an item and does not remove the mark of a newer one."""
+    state = _state(todo_entity=LIST, todo_uid="u1", todo_late=True)
+    plan = _plan(state, {LIST: []})
+    plan = _plan(state, {LIST: []}, now=w.ABSENT_SECONDS, absent=plan.absent)
+    assert plan.unbinds == [w.UnbindOp("dune", buy_off=True)]
+    w.apply_plan(state, plan)
+    entry = state["books"]["dune"]["wishlist"]
+    assert entry["buy"] is False and "todo_late" not in entry
 
 
 def test_a_new_title_does_not_lose_the_added_item() -> None:
@@ -407,3 +466,16 @@ def test_a_step_for_an_entry_that_changed_has_no_effect() -> None:
         before = m.clone(state)
         assert w.apply_plan(state, plan) == [], field
         assert state == before, field
+
+
+def test_a_late_item_does_not_take_the_item_of_another_book() -> None:
+    """2 books have the same summary, and only the item of the second one arrives."""
+    state = _state()
+    state["books"]["other"] = m.clone(state["books"]["dune"])
+    first, second = w.AddOp("dune", LIST, "x"), w.AddOp("other", LIST, "x")
+    plan = _now(state, w.SyncPlan(adds=[first, second]))
+    assert w.begin_add(state, plan, first) and w.begin_add(state, plan, second)
+    plan.keep([second])
+    w.apply_plan(state, plan)
+    plan = _plan(state, {LIST: [_item("u", "x")]})
+    assert plan.binds == [w.BindOp("other", LIST, "u")]

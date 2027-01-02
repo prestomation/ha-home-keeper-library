@@ -5,6 +5,21 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b4] - 2027-01-02
+
+### Fixed
+
+- **Price and number fields.** You can type a price as 1,234.50 or 1.234,50. If a price, a page
+  count, the times read or a yearly goal is not a number, you see a message and the old number stays.
+- **Series numbers.** A series number can have letters or a comma.
+- **Unchanged form fields.** A save of a book or a copy changes only the fields that you edit,
+  and keeps what another user or Open Library added. An author with a comma, such as "King, Stephen",
+  stays 1 name.
+- **Typed notes.** Notes that you did not save yet stay when the page gets new data.
+- **Deleted loan tasks.** If you delete the task of a loan, the library no longer adds it again.
+- **Double to-do items.** A book no longer gets a second to-do item when a list answers late or the
+  library reloads.
+
 ## [0.5.0b3] - 2027-01-02
 
 ### Fixed

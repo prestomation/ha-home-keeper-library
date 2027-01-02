@@ -209,7 +209,7 @@ async def test_a_refused_add_is_tried_again(
         await call("add_to_wishlist", data)
         await _settle(hass)
     state = setup_entry.runtime_data.store.state
-    assert state["books"][book["id"]]["wishlist"]["todo_entity"] is None
+    assert state["books"][book["id"]]["wishlist"]["todo_late"] is True
     await _sweep(hass, freezer)
     assert _open(hass, todo_list) == ["Emma"]
 
@@ -296,3 +296,115 @@ async def test_an_item_that_shows_late_goes_away_if_nobody_wants_it(
     assert _open(hass, todo_list) == []
     assert _open(hass, second_list) == (["Emma"] if step == "other_list" else [])
     assert setup_entry.runtime_data.store.state["todo_orphans"] == []
+
+
+@pytest.mark.parametrize("error", [TimeoutError, HomeAssistantError, "sync", "service"])
+async def test_an_item_of_a_call_with_no_answer_is_added_once(
+    hass, setup_entry, call, todo_list, freezer, monkeypatch, error
+) -> None:
+    """The item comes some minutes after a time-out or a reload of the library."""
+    entity = _list(hass, todo_list)
+    real = entity.async_create_todo_item
+    sent: list[TodoItem] = []
+    waits, ends = asyncio.Event(), asyncio.Event()
+
+    async def slow(item: TodoItem) -> None:
+        sent.append(item)
+        if isinstance(error, str):
+            waits.set()
+            await ends.wait()
+            return
+        raise error("no answer")
+
+    monkeypatch.setattr(entity, "async_create_todo_item", slow)
+    await call("set_person_settings", {"person_id": BOB, "wishlist_todo": todo_list})
+    book = (await call("add_book", {"title": "Emma", "lookup": False}))["book"]
+    data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+    store = setup_entry.runtime_data.store
+    if error == "sync":
+        await store.add_to_wishlist(book["id"], BOB, buy=True)
+    else:
+        # The service waits for the sync.
+        service = hass.async_create_task(call("add_to_wishlist", data))
+    if isinstance(error, str):
+        await waits.wait()
+        revision = store.revision
+        assert await hass.config_entries.async_reload(setup_entry.entry_id)
+        ends.set()
+    if error != "sync":
+        await service
+    if isinstance(error, str):
+        assert store.revision == revision, "the old store writes nothing"
+    await _settle(hass)
+    await _sweep(hass, freezer, 5)
+    await _settle(hass)
+    assert len(sent) == 1
+    await real(sent[0])
+    await _settle(hass)
+    await _sweep(hass, freezer, 11)
+    assert len(sent) == 1 and _open(hass, todo_list) == ["Emma"]
+    entry = setup_entry.runtime_data.store.state["books"][book["id"]]["wishlist"]
+    assert entry["buy"] is True and entry["todo_uid"]
+    assert "todo_late" not in entry
+
+
+@pytest.mark.parametrize("held", ["lock", "read", "link", "save"])
+async def test_a_stopped_sync_makes_no_call_and_no_change(
+    hass, setup_entry, call, todo_list, second_list, monkeypatch, held
+) -> None:
+    """The sync stops while a pass waits that has an item to add or to link."""
+    # The state of an empty list is unknown, and the sync then has no step.
+    title = "Emma" if held == "link" else "Milk"
+    item = TodoItem(summary=title, uid="1", status=TodoItemStatus.NEEDS_ACTION)
+    await _set_items(hass, todo_list, [item])
+    await _set_items(hass, second_list, [item])
+    store = setup_entry.runtime_data.store
+    sync = setup_entry.runtime_data.wishlist_sync
+    await call("set_person_settings", {"person_id": BOB, "wishlist_todo": todo_list})
+    book = (await call("add_book", {"title": "Emma", "lookup": False}))["book"]
+    await _settle(hass)
+    # Only the run of this test does the step.
+    await sync._lock.acquire()
+    await store.add_to_wishlist(book["id"], BOB, buy=True)
+    sync._pending.cancel()
+    # The sync reads 2 lists.
+    store.state["todo_orphans"].append({"entity_id": second_list, "uid": "2"})
+    sent: list[TodoItem] = []
+
+    async def add(item: TodoItem) -> None:
+        sent.append(item)
+
+    monkeypatch.setattr(_list(hass, todo_list), "async_create_todo_item", add)
+    waits, ends = asyncio.Event(), asyncio.Event()
+
+    def slow(real):
+        async def wait(*args):
+            reply = await real(*args)
+            waits.set()
+            await ends.wait()
+            return reply
+
+        return wait
+
+    if held != "lock":
+        sync._lock.release()
+    if held in ("read", "link"):
+        monkeypatch.setattr(sync, "_read", slow(sync._read))
+    elif held == "save":
+        real = store.begin_wishlist_add
+        monkeypatch.setattr(store, "begin_wishlist_add", slow(real))
+    run = hass.async_create_task(sync.async_run())
+    if held == "lock":
+        await asyncio.sleep(0)
+    else:
+        await waits.wait()
+    before = store.revision
+    sync.async_stop()
+    calls = async_capture_events(hass, "call_service")
+    if held == "lock":
+        sync._lock.release()
+    ends.set()
+    await run
+    assert sent == [] and store.revision == before
+    assert [event.data["service"] for event in calls] == []
+    assert sync._track is None, "it follows no list"

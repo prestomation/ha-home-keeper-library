@@ -541,7 +541,7 @@ export function yearOf(value: string | null | undefined): number | null {
 }
 
 function seriesNumber(book: Book): number {
-  const n = Number(book.series?.number);
+  const n = Number(String(book.series?.number ?? '').replace(',', '.'));
   return Number.isFinite(n) ? n : 0;
 }
 
@@ -745,28 +745,57 @@ export function dueState(due: string | null | undefined, today: string): { kind:
   return { kind: days <= 3 ? 'soon' : 'later', days };
 }
 
-/** A whole number from a form value, or null for an empty or bad value. */
-export function intOrNull(value: unknown): number | null {
+/** *n*, or undefined if it is too large for an exact whole number. JSON has no Infinity. */
+function exact(n: number): number | undefined {
+  return Math.abs(n) <= Number.MAX_SAFE_INTEGER ? n : undefined;
+}
+
+// 1 to 3 digits, then groups of 3 with the same separator, and maybe a decimal part.
+const GROUPED = /^([1-9]\d{0,2}(?:([.,' \u00a0\u202f\u2019])\d{3})(?:\2\d{3})*)(?:([.,])(\d+))?$/;
+const PLAIN = /^(?:\d+[.,]?\d*|[.,]\d+)$/;
+
+/**
+ * The number in *value*, the text of a form field. Empty text gives null. Text that is
+ * not a number, or a number that is too large, gives undefined, and a caller must not save
+ * it as an empty field.
+ *
+ * The decimal separator is a point or a comma. `1,234` can be 1234 or 1.234, so it
+ * gives undefined. But if the field has still the text *shown* of the stored number,
+ * the result is that number.
+ */
+export function parseNumber(value: unknown, shown: unknown = ''): number | null | undefined {
   const s = String(value ?? '').trim();
   if (!s) return null;
-  const n = Number(s);
-  return Number.isInteger(n) ? n : null;
+  if (s === String(shown ?? '')) return Number(s);
+  const [, whole, group, decimal, rest] = GROUPED.exec(s) ?? [];
+  if (whole) {
+    const known = decimal ? decimal !== group : whole.length > 7 || !'.,'.includes(group);
+    return known ? exact(Number(`${whole.replace(/\D/g, '')}.${rest ?? ''}`)) : undefined;
+  }
+  return PLAIN.test(s) ? exact(Number(s.replace(',', '.'))) : undefined;
 }
 
-/** A number from a form value, or null for an empty or bad value. */
-export function numberOrNull(value: unknown): number | null {
-  const s = String(value ?? '').trim().replace(',', '.');
+/** The whole number in *value*, null for empty text, or undefined for any other text. */
+export function parseWhole(value: unknown): number | null | undefined {
+  const s = String(value ?? '').trim();
   if (!s) return null;
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  return /^\d+$/.test(s) ? exact(Number(s)) : undefined;
 }
 
-/** A comma list from a form as a list of trimmed values. */
-export function splitList(value: string): string[] {
-  return String(value ?? '')
-    .split(/[,;\n]/)
-    .map((s) => s.trim())
-    .filter(Boolean);
+/**
+ * A comma list from a form as a list of trimmed values. A value of *stored* that has a
+ * separator, such as `King, Stephen`, stays 1 value.
+ */
+export function splitList(value: string, stored: readonly string[] = []): string[] {
+  const known = stored.filter((s) => /[,;\n]/.test(s)).sort((a, b) => b.length - a.length);
+  const out: string[] = [];
+  let rest = String(value ?? '').replace(/^[\s,;]+/, '');
+  while (rest) {
+    const item = known.find((s) => rest.startsWith(s) && /^\s*([,;\n]|$)/.test(rest.slice(s.length))) ?? /^[^,;\n]+/.exec(rest)![0];
+    out.push(item.trim());
+    rest = rest.slice(item.length).replace(/^[\s,;]+/, '');
+  }
+  return out;
 }
 
 /** Reading progress from 0 to 100, or null with no page count. */

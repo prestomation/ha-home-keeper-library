@@ -792,3 +792,13 @@ def test_an_old_return_date_before_the_start_becomes_the_start() -> None:
         (None, None),
     ):
         assert iex._loan(data, {"returned": raw}, "2026-10-10")["returned"] == returned
+
+
+def test_an_import_keeps_the_read_count_of_the_file() -> None:
+    """The user set the status again before the import, so the count here is 0."""
+    state = _state()
+    data, _ = _export(state)
+    data["reading"][0]["books"][0]["read_count"] = 3
+    state["reading"][ALICE][DUNE] = {**m.empty_reading(now=NOW), "status": "read"}
+    plan = _plan(state, data)
+    assert plan.state["reading"][ALICE][DUNE]["read_count"] == 3

@@ -871,6 +871,15 @@ class LibraryStore:
         await self._commit(fired)
         return dict(record)
 
+    async def begin_wishlist_add(
+        self, plan: wishlist.SyncPlan, op: wishlist.AddOp
+    ) -> bool:
+        """Save that the next call adds an item. Return whether to make the call."""
+        if not wishlist.begin_add(self.state, plan, op):
+            return False
+        await self._commit([])
+        return True
+
     async def apply_wishlist_plan(self, plan: wishlist.SyncPlan) -> None:
         """Write a wishlist sync plan. Its calls are only the ones that worked."""
         if plan.empty:

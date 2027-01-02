@@ -212,6 +212,8 @@ button { font: inherit; color: inherit; }
 .hkl-field.wide { flex: 1 1 100%; }
 .hkl-field input, .hkl-field select, .hkl-field textarea, .hkl-input, .hkl-notes-form textarea, .hkl-isbn input { height: 40px; padding: 0 10px; border: 1px solid var(--hkl-outline); border-radius: 8px; background: var(--hkl-surface); color: var(--hkl-text); font: 14px var(--hkl-font); width: 100%; min-width: 0; }
 .hkl-field textarea, .hkl-notes-form textarea { height: auto; padding: 8px 10px; resize: vertical; }
+.hkl-field-error { color: var(--hkl-error-ink); font-size: 12px; }
+.hkl-field input[aria-invalid], .hkl-input[aria-invalid] { border-color: var(--hkl-error); }
 .hkl-input.narrow { width: 90px; }
 .hkl-inline { display: inline-flex; align-items: center; gap: 6px; color: var(--hkl-muted); }
 .hkl-inline select { border: 1px solid var(--hkl-outline); border-radius: 8px; height: 32px; background: var(--hkl-surface); color: var(--hkl-text); padding: 0 6px; }
