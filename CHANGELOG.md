@@ -21,6 +21,14 @@ is the single source of truth (see `RELEASE.md`).
   gone. The library also follows a list that gets a new entity ID.
 - **Wishlist list choices.** You cannot select the **To read** list of the library or a Home Keeper
   Media list as a wishlist to-do list. This prevents new books from the items on those lists.
+- **Assist list changes.** Assist (voice and chat) could change the **To read** list of a
+  different person. Now Assist cannot change these lists. Change your own list in the
+  **To-do lists** panel.
+- **Yearly book count.** A finished book stays in the count for this year when you select
+  **Want to read** for it again. If you select **Read** by mistake, select the correct status on
+  the same day. The count then does not include the book.
+- **Changes during sync.** You can change a loan or the wishlist while the library updates Home
+  Keeper tasks or to-do lists. The library no longer misses that change.
 - **Date check.** A date with extra text after it gives an error, or stays empty in a CSV import.
 - **Old repair message.** The Home Keeper repair message goes away when you remove or disable the
   library.

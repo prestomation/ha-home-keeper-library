@@ -24,8 +24,8 @@ class PassRunner(ABC):
     """Makes another system match the store, with 1 pass or more."""
 
     _name: str
-    # How many passes can follow each other because each one changed something.
-    _max_passes: int
+    # A pass that changed something starts the next one, up to this number of passes.
+    _max_passes = _MAX_REQUESTS
 
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
         self._hass = hass

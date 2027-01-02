@@ -62,9 +62,6 @@ class WishlistSync(PassRunner):
     """Keeps the wishlist to-do lists in step with the wishlist."""
 
     _name = "wishlist"
-    # For a book that goes to another list: make its item an orphan, remove it and
-    # add the new one, bind the new one.
-    _max_passes = 3
 
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
         super().__init__(hass, coordinator)
