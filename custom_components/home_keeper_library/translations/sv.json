@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper är för gammalt",
       "description": "Fliken Bibliotek och låneuppgifterna kräver Home Keeper version {version} eller senare. Kortet, entiteterna och tjänsterna fungerar nu. Uppdatera Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Böcker är borta från en att-göra-lista",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Böcker är borta från {list}",
+            "description": "De här böckerna finns inte längre på att-göra-listan {list}:\n\n{books}\n\nHar du köpt eller tagit bort dem?\n\nDu kan också stänga av \"Köp\" i Home Keeper Library eller lägga till posterna på listan igen. Då försvinner frågan.",
+            "menu_options": {
+              "buy_off": "Stäng av \"Köp\"",
+              "put_back": "Lägg tillbaka dem på listan"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

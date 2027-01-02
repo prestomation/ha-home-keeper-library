@@ -197,6 +197,35 @@ describe('a form that the user did not change', () => {
     expect($('notes-text').value).not.toBe('For Alex');
   });
 
+  it('keeps and saves a typed reading field only for its own book and person', async () => {
+    const state = fixture();
+    const fake = await mount(state, `/books/${BOOK.bookId}`);
+    const page = () => el.shadowRoot.querySelector('[data-k="r-page"]');
+    page().focus();
+    page().value = '77';
+    fake.push();
+    await flush();
+    expect(page().value).toBe('77');
+    // Chrome sends `change` for a field that a render removes, when the route is new already.
+    const other = bookId(state, 'The Left Hand of Darkness');
+    const old = page();
+    const render = el._render;
+    el._render = function () {
+      old.dispatchEvent(new Event('change', { bubbles: true }));
+      render.call(this);
+    };
+    el.route = { path: `/books/${other}` };
+    delete el._render;
+    expect(page().value).not.toBe('77');
+    await flush();
+    expect(writes(fake)).toEqual([['set_reading', { book_id: BOOK.bookId, person_id: state.me.person_id, page: 77 }]]);
+    page().focus();
+    page().value = '88';
+    el._ui.readingPerson = SAM;
+    el._render();
+    expect(page().value).not.toBe('88');
+  });
+
   it('keeps each typed field of an open dialog when new data comes', async () => {
     const state = fixture();
     const fake = await mount(state);

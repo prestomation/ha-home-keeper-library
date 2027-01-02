@@ -253,6 +253,124 @@ describe('book detail', () => {
     expect(fake.calls('set_reading')[2]).toMatchObject({ page: 42 });
   });
 
+  describe('a typed date', () => {
+    /** Chrome gives a date that is not complete the value '', as an empty field has. */
+    const half = (input, bad = true) => Object.defineProperty(input, 'validity', { value: { badInput: bad }, configurable: true });
+    const started = () => $('[data-k="r-started"]');
+    const leave = (input) => input.dispatchEvent(new FocusEvent('focusout', { bubbles: true, composed: true }));
+    const open = async () => {
+      const state = fixture();
+      const id = bookId(state, 'The Lathe of Heaven');
+      state.books.find((b) => b.id === id).reading = { [ALEX]: { status: 'reading', started: '2024-03-04' } };
+      const fake = await mount(`/books/${id}`, { state });
+      vi.useFakeTimers();
+      return { fake, sent: () => fake.calls('set_reading').map((c) => [c.book_id === id, c.started]) };
+    };
+
+    it('goes out 1 time, when the user stops to type', async () => {
+      const { sent } = await open();
+      for (const value of ['2024-05-04', '2024-05-06']) {
+        change(started(), value);
+        await vi.advanceTimersByTimeAsync(999);
+        expect(sent()).toEqual([]);
+      }
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent()).toEqual([[true, '2024-05-06']]);
+    });
+
+    it('goes out when the user leaves the field, another page or the tab', async () => {
+      const { sent } = await open();
+      change(started(), '2024-05-04');
+      leave(started());
+      expect(sent()).toEqual([[true, '2024-05-04']]);
+      change(started(), '2024-05-05');
+      el.route = { path: `/books/${bookId(fixture(), 'Dune')}` };
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(sent()[1]).toEqual([true, '2024-05-05']);
+      const other = $('[data-k="r-finished"]');
+      change(started(), '2024-05-06');
+      change(other, '2024-05-07');
+      expect(sent()[2]).toEqual([false, '2024-05-06']);
+      el.remove();
+      expect(sent()).toHaveLength(4);
+    });
+
+    it('is not sent when it is not complete, and the stored date shows again', async () => {
+      const { sent } = await open();
+      change(started(), '2024-05-04');
+      half(started());
+      change(started(), '');
+      await vi.advanceTimersByTimeAsync(5000);
+      const old = started();
+      leave(old);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent()).toEqual([]);
+      expect(started()).not.toBe(old);
+      expect(started().value).toBe('2024-03-04');
+    });
+
+    it('can be removed', async () => {
+      const { sent } = await open();
+      change(started(), '');
+      leave(started());
+      expect(sent()).toEqual([[true, null]]);
+    });
+
+    it('can be removed part by part', async () => {
+      const { sent } = await open();
+      half(started());
+      change(started(), '');
+      // The last part goes, and the browser sends no event.
+      half(started(), false);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+      leave(started());
+      leave(started());
+      expect(sent()).toEqual([[true, null]]);
+    });
+
+    it('is not sent when the user only looks at the field', async () => {
+      const { sent } = await open();
+      leave(started());
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([]);
+    });
+
+    it('stays when the user presses a status at once', async () => {
+      const state = fixture();
+      const fake = await mount(`/books/${bookId(state, 'The Lathe of Heaven')}`, { state });
+      expect(started().value).toBe('');
+      change(started(), '2024-05-04');
+      leave(started());
+      $('[data-k="rs-reading"]').click();
+      await flush();
+      expect(fake.calls('set_reading').map((c) => [c.status, c.started])).toEqual([
+        [undefined, '2024-05-04'],
+        ['reading', undefined],
+      ]);
+    });
+
+    it('stops the save of a dialog when it is not complete', async () => {
+      const state = fixture();
+      const copy = state.copies.find((c) => c.book_id === bookId(state, 'Dune'));
+      copy.acquired = '2024-03-04';
+      const fake = await mount(`/books/${copy.book_id}`, { state });
+      $(`[data-k="ec-${copy.id}"]`).click();
+      const input = $('#dlg [name="acquired"]');
+      input.value = '';
+      half(input);
+      input.reportValidity = vi.fn();
+      $('#dlg [data-k="d-submit"]').click();
+      await flush();
+      expect(fake.calls('update_copy')).toEqual([]);
+      expect(input.reportValidity).toHaveBeenCalledTimes(1);
+      half(input, false);
+      $('#dlg [data-k="d-submit"]').click();
+      await flush();
+      expect(fake.calls('update_copy')[0].acquired).toBeNull();
+    });
+  });
+
   it('sets the status of another person', async () => {
     const state = fixture();
     const id = bookId(state, 'Dune');
@@ -659,7 +777,7 @@ describe('scan', () => {
     fake.push();
     await flush();
     const now = $('[data-k="isbn-input"]');
-    expect(now).not.toBe(input);
+    expect(now).toBe(input);
     expect(now.value).toBe('978044');
     expect(el.shadowRoot.activeElement).toBe(now);
   });

@@ -25,7 +25,7 @@ implements:
   - custom_components/home_keeper_library/frontend/src/styles.ts
   - custom_components/home_keeper_library/frontend/src/global.d.ts
 related: [home-keeper-dependency, scan-and-isbn, csv-import-export, people-privilege, confirm-dialog]
-source_hash: 382b596e2438
+source_hash: 14a110734efe
 ---
 
 # Tab and card
@@ -103,20 +103,21 @@ URL of `host.taskLink`, and a click uses `host.openTask` if the host has it.
 The book filters are `q`, `status`, `room`, `shelf`, `reader`, `subject`, `owned`, `sort` and
 `view`. `utils.filterBooks` and `sortBooks` apply them. An admin gets `status=not_on_ol`, the books
 to [send](open-library-contribute.md). Each view is a free function over `ViewCtx` (`tab-types.ts`)
-that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`. It keeps the focus, the caret,
-unsaved text and the camera video. A delegated listener for each event type reads the `data-act`,
-`data-chg`, `data-input` and `data-form` attributes. The dialogs of `tab-dialogs.ts` are a separate
-layer, so a data push or an error does not clear a form. `dom.readNumber` shows a message at text
-that is no number. A save sends only the changed fields (`dom.isUnchanged`). A delete asks
-first ([confirm-dialog](confirm-dialog.md)). A [sheet](scan-and-isbn.md#title-sheet) cannot close.
+that returns HTML. `tab.ts` renders it with `dom.renderKeepFocus`, which keeps the focused field,
+unsaved text and the camera video, and waits for the end of a press (`dom.watchPress`). A listener
+reads `data-act`, `data-chg`, `data-input` and `data-form`. The dialogs of `tab-dialogs.ts` are a
+separate layer, which a data push does not clear. `dom.readNumber` shows a message at text that is
+no number. A date with no form goes out 1 second after the last key, or when the focus leaves it. A
+half-typed date (`dom.isHalfDate`) is never saved. A save sends only the changed fields
+(`dom.isUnchanged`), each to its own record (`dom.recordOf`). A delete [asks
+first](confirm-dialog.md). A sheet of the scan cannot close.
 
 ### The card
 
 `home-keeper-library-card` shows the person of the user, or the `person` of the config for an admin.
 Its sections are search with the location of each result, Reading with the page and a Read button,
 Want to read with a random pick, the yearly goal and the household activity of the people who share
-their reading. Each section has a toggle in the visual editor. The card calls `set_reading` with no
-`person_id` for its own person.
+their reading. Each has a toggle in the visual editor. `set_reading` needs no `person_id` here.
 
 ### Markup, text and style
 
@@ -126,8 +127,7 @@ their reading. Each section has a toggle in the visual editor. The card calls `s
   the initials. The cover view requires a token, and an `<img>` cannot send one. So
   `markup.wireCovers` signs each `cover_url` with `auth/sign_path` for 1 hour, and `utils.CoverUrls`
   signs it again after 45 minutes. A cover shows the block until its signed URL is ready.
-- `markdown.ts` renders the notes with `ha-markdown`, and plain escaped text until the
-  element loads.
+- `markdown.ts` renders the notes with `ha-markdown`, or as escaped text until that element loads.
 - `i18n.ts` picks the table of the Home Assistant language, then its base language, then English,
   with `t()`, `tn()` and the number, date and money formats.
 - `styles.ts` defines the `--hkl-*` tokens from the Home Assistant theme variables. The

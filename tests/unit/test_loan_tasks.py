@@ -261,6 +261,21 @@ def test_a_new_task_that_the_user_deleted_is_a_refusal() -> None:
     assert _refused({}, _deleted("t1")) is None
 
 
+def test_a_removal_forgets_each_choice() -> None:
+    deletions = lt.Deletions()
+    deletions.refused.add("loan-1")
+    deletions.replaced["t1"] = "loan-1"
+    deletions.own.add("t2")
+    deletions._done.add("t3")
+    deletions.forget()
+    assert (deletions.refused, deletions.replaced, deletions._done) == (
+        set(),
+        {},
+        set(),
+    )
+    assert deletions.own == {"t2"}, "a call of the library can still run"
+
+
 def test_a_done_task_that_is_open_again_is_no_refusal() -> None:
     loans = {"l1": _loan()}
     deletions = lt.Deletions()

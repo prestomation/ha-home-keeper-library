@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper is too old",
       "description": "The Library tab and the loan tasks need Home Keeper version {version} or later. The card, the entities and the services work now. Update Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Books are gone from a to-do list",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Books are gone from {list}",
+            "description": "These books are no longer on the to-do list {list}:\n\n{books}\n\nDid you buy or remove them?\n\nYou can also turn off Buy in Home Keeper Library, or add the items to the list again. This question then goes away.",
+            "menu_options": {
+              "buy_off": "Turn off Buy",
+              "put_back": "Put them back"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

@@ -5,6 +5,24 @@ Each change that a user can see is in this file. The format is based on
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html). `manifest.json` `version`
 is the single source of truth (see `RELEASE.md`).
 
+## [0.5.0b5] - 2027-01-02
+
+### Fixed
+
+- **Reading fields.** If you type a page or a date and then go to another book, the library saves it
+  on the book where you typed it.
+- **Typed dates.** A date that you only partly type no longer deletes the stored date.
+- **Typing and buttons.** New data no longer changes a date or a number while you type it, and a
+  button works if new data comes while you press it.
+- **Changed to-do texts.** A book stays on your to-do list once, with **Buy** on, if the list changes
+  the case or the spaces of its text.
+- **Empty to-do lists.** If a to-do list loses all its items, and 2 or more of them are your wishlist
+  books, **Buy** stays on. A repair issue asks an admin to turn **Buy** off or put the books back.
+- **Import errors.** If the import of a large file fails, you see the cause.
+- **Grey covers.** A cover from a grey PNG file with 16 bits no longer becomes white.
+- **New installation.** If you remove the library and install it again, your open loans get their tasks
+  again.
+
 ## [0.5.0b4] - 2027-01-02
 
 ### Fixed

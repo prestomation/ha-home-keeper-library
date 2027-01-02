@@ -659,6 +659,30 @@ describe('makeCodeGate and debounce', () => {
       vi.advanceTimersByTime(100);
       expect(fn).toHaveBeenCalledTimes(2);
     });
+    it('makes a pending call at once, and only 1 time', () => {
+      const fn = vi.fn();
+      const d = u.debounce(fn, 100);
+      d.flush();
+      expect(fn).not.toHaveBeenCalled();
+      d(1);
+      d(2);
+      d.flush();
+      d.flush();
+      vi.advanceTimersByTime(500);
+      expect(fn.mock.calls).toEqual([[2]]);
+      d(3);
+      d.cancel();
+      d.flush();
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
+    it('can get a new call during a call', () => {
+      const fn = vi.fn();
+      const d = u.debounce((next) => (next ? d() : fn()), 100);
+      d(true);
+      d.flush();
+      vi.advanceTimersByTime(100);
+      expect(fn).toHaveBeenCalledTimes(1);
+    });
     it('cancels a pending call', () => {
       const fn = vi.fn();
       const d = u.debounce(fn, 100);

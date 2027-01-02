@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/people.py
   - custom_components/home_keeper_library/projections.py
 related: [events-api, entities, architecture]
-source_hash: 277f4d13bccb
+source_hash: c3f600252721
 ---
 
 # People and privilege
@@ -71,7 +71,7 @@ each signed-in user, because covers are not private.
   `private_notes`;
 - the settings of another person drop `wishlist_todo`;
 - the wishlist entry of another person drops `PRIVATE_WISHLIST_FIELDS` (`todo_entity`,
-  `todo_uid`, `todo_summary`, `todo_late`);
+  `todo_uid`, `todo_summary`, `todo_late`, `todo_gone`, `todo_replaces`);
 - the reply of `get_state` has no `catalog_accounts`.
 
 `projections.project_export` drops the same fields from the section of a Home Keeper

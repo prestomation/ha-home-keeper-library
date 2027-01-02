@@ -8,7 +8,7 @@
 // `data-act`, `data-chg`, `data-input` and `data-form` attributes.
 
 import { errorText, LibraryApi, MAX_COVER_BYTES, MAX_IMPORT_BYTES, type Fields } from './api';
-import { type Control, isUnchanged, readNumber, renderKeepFocus } from './dom';
+import { type Control, isHalfDate, isUnchanged, readNumber, recordOf, renderKeepFocus, watchPress } from './dom';
 import { setLanguage, t, tn } from './i18n';
 import { ensureMarkdown, wireMarkdown } from './markdown';
 import { wireCovers } from './markup';
@@ -47,6 +47,8 @@ import {
 } from './utils';
 import { PANEL_VERSION } from 'panel-version';
 
+/** With no change for this time, the user stopped to type. */
+const TYPED_MS = 1000;
 const PAGE = 240;
 /** How long the camera picture can stop before the tab shows the restart button. */
 const STALL_MS = 800;
@@ -115,6 +117,8 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   private _host: TabHost | null = null;
   private _route: TabRoute = parseRoute('');
   private _lib: Lib | null = null;
+  /** Whether a render must wait for the end of a press. */
+  private readonly _mustWait: () => boolean;
   private _idx: Index | null = null;
   private _error = '';
   private _lang = '';
@@ -140,6 +144,11 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   private readonly _root: ShadowRoot;
   private readonly _main: HTMLElement;
   private readonly _dlg: HTMLElement;
+  /** Saves a date when the user stops to type. Chrome sends a change for each digit. */
+  private readonly _saveDate = debounce((save: () => void) => save(), TYPED_MS);
+  private _dateField: HTMLInputElement | undefined;
+  /** The date field whose last change was not complete. */
+  private _halfDate: HTMLInputElement | undefined;
   private readonly _search = debounce((q: string) => this._setFilter('q', q), 250);
 
   constructor() {
@@ -149,8 +158,10 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     this._main = this._root.getElementById('main')!;
     this._dlg = this._root.getElementById('dlg')!;
     this._root.addEventListener('click', (ev) => this._onClick(ev as MouseEvent));
-    this._root.addEventListener('change', (ev) => void this._onChange(ev));
+    this._mustWait = watchPress(this._root, () => this._render());
+    this._root.addEventListener('change', (ev) => void this._onChange(ev.target as HTMLInputElement));
     this._root.addEventListener('input', (ev) => this._onInput(ev));
+    this._root.addEventListener('focusout', (ev) => this._onLeave(ev.target as HTMLInputElement));
     this._root.addEventListener('submit', (ev) => this._onSubmit(ev as SubmitEvent));
     this._root.addEventListener('keydown', (ev) => this._onKey(ev as KeyboardEvent));
     logCam(`tab ${this._tabId} made`);
@@ -221,6 +232,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   }
 
   disconnectedCallback(): void {
+    this._saveDate.flush();
     this._closeConfirm(false);
     void this._unsub?.();
     this._unsub = undefined;
@@ -380,6 +392,7 @@ export class HomeKeeperLibraryTab extends HTMLElement {
   }
 
   private _render(): void {
+    if (this._mustWait()) return;
     const ctx = this._ctx();
     const foot = `<div class="hkl-foot">${escapeHTML(t('common.version', { version: PANEL_VERSION }))}</div>`;
     if (!ctx) {
@@ -561,8 +574,19 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     }
   }
 
-  private async _onChange(ev: Event): Promise<void> {
-    const el = ev.target as HTMLInputElement;
+  /** The focus leaves a field. */
+  private _onLeave(el: HTMLInputElement): void {
+    if (el.dataset?.chg === 'reading-field' && el.type === 'date') {
+      // A date that is not complete is not saved, so show the stored one again. The next field
+      // gets the focus first.
+      if (isHalfDate(el)) setTimeout(() => this._render(), 0);
+      // Chrome sends no change when the user deletes the last part of a date.
+      else if (this._halfDate === el && !isUnchanged(el)) void this._onChange(el);
+    }
+    this._saveDate.flush();
+  }
+
+  private async _onChange(el: HTMLInputElement): Promise<void> {
     const kind = el.dataset?.chg;
     if (!kind) return;
     const value = el.type === 'checkbox' ? el.checked : el.value;
@@ -579,8 +603,20 @@ export class HomeKeeperLibraryTab extends HTMLElement {
         this._render();
         return;
       case 'reading-field': {
+        if (el.type === 'date') {
+          if (this._dateField !== el) this._saveDate.flush();
+          this._dateField = el;
+          this._saveDate.cancel();
+          this._halfDate = isHalfDate(el) ? el : undefined;
+          if (this._halfDate) return;
+        }
         const v = el.dataset.num ? number : String(value) || null;
-        await this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v });
+        // Chrome sends this event when a render removes the field. The route can then be at
+        // another book, so the field tells its own book and person.
+        const [bookId, ...person] = (recordOf(el) ?? '').split(' ');
+        const save = () => this._setReading({ [key]: key === 'read_count' ? (v ?? 0) : v }, bookId, person.join(' ') || null);
+        if (el.type === 'date') this._saveDate(() => void save());
+        else await save();
         return;
       }
       case 'cover-file':
@@ -888,7 +924,9 @@ export class HomeKeeperLibraryTab extends HTMLElement {
     const row = readingOf(book, this._readingPerson());
     const today = todayISO(new Date());
     const fields: Fields = { status };
-    if (status === 'reading' && !row?.started) fields.started = today;
+    // The save of a date that the user typed just now can still run.
+    const typed = this._main.querySelector<HTMLInputElement>('[data-k="r-started"]')?.value;
+    if (status === 'reading' && !row?.started && !typed) fields.started = today;
     if (status === 'read' && row?.status !== 'read') {
       fields.finished = today;
       fields.read_count = (row?.read_count ?? 0) + 1;
@@ -1007,6 +1045,12 @@ export class HomeKeeperLibraryTab extends HTMLElement {
       if (Object.keys(all).length) await this._api!.call(service, { ...id, ...all });
     };
     const d = state.dialog;
+    const half = [...form.querySelectorAll<HTMLInputElement>('input[type="date"]')].find((input) => input.validity.badInput);
+    if (half) {
+      half.closest('details')?.setAttribute('open', '');
+      half.reportValidity();
+      return;
+    }
     const fieldsOfNumbers = [...form.querySelectorAll<HTMLInputElement>('input[data-num]')];
     const numbers = Object.fromEntries(fieldsOfNumbers.map((input) => [input.name, this._number(input)]));
     const bad = fieldsOfNumbers.find((input) => numbers[input.name] === undefined);

@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "Home Keeper és massa antic",
       "description": "La pestanya Biblioteca i les tasques de préstec necessiten Home Keeper versió {version} o posterior. La targeta, les entitats i els serveis ja funcionen. Actualitza Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Han desaparegut llibres d'una llista de tasques",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Han desaparegut llibres de {list}",
+            "description": "Aquests llibres ja no són a la llista de tasques {list}:\n\n{books}\n\nEls has comprat o eliminat?\n\nTambé pots desactivar «Compra» a Home Keeper Library o tornar a afegir els elements a la llista. Llavors aquesta pregunta desapareix.",
+            "menu_options": {
+              "buy_off": "Desactiva «Compra»",
+              "put_back": "Torna'ls a posar a la llista"
+            }
+          }
+        }
+      }
     }
   },
   "services": {

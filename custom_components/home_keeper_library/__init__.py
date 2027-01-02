@@ -29,7 +29,7 @@ from .api_surface import SERVICE_NAMES
 from .book_lookup import BookLookup
 from .const import DOMAIN, OVERDUE_CHECK_INTERVAL_S, PLATFORMS, SIGNAL_STORE_CHANGED
 from .coordinator import LibraryCoordinator
-from .loan_sync import LoanSync
+from .loan_sync import LoanSync, async_forget
 from .openlibrary_client import OpenLibraryClient, openlibrary_urls
 from .services import async_register_services
 from .store import LibraryStore, today
@@ -133,6 +133,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> None:
-    """Remove the card resource and the repair issue, but not on each unload."""
+    """Remove what an unload keeps: the card resource, the issue and the deletions."""
+    async_forget(hass)
     home_keeper.async_set_issue(hass, None)
     await card.async_unregister_card(hass)

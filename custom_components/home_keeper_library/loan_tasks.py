@@ -246,6 +246,15 @@ class Deletions:
         self.replaced: dict[str, str] = {}
         self._done: set[str] = set()
 
+    def forget(self) -> None:
+        """Forget each choice, because the user removed the library.
+
+        A call of the library can still run, so its tasks stay in ``own``.
+        """
+        self.refused.clear()
+        self.replaced = {}
+        self._done = set()
+
     def listed(
         self, loans: dict[str, dict[str, Any]], tasks: list[dict[str, Any]]
     ) -> None:

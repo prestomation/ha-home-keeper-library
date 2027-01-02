@@ -23,6 +23,12 @@ import type {
 
 // ── Text ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Whether the year of the date *value* is not complete. While the user types 2024, a date field
+ * sends a change for 0002, 0020 and 0202 too.
+ */
+export const isPartOfYear = (value: string): boolean => value.startsWith('0');
+
 /** Escape user text before it goes into innerHTML. */
 export function escapeHTML(value: unknown): string {
   return String(value ?? '')
@@ -637,22 +643,27 @@ export function makeCodeGate(windowMs: number): (code: string, nowMs: number) =>
   };
 }
 
-/** Call *fn* once, *ms* after the last call. `cancel` stops a pending call. */
+/** Call *fn* once, *ms* after the last call. `cancel` stops a pending call, and `flush` makes it now. */
 export function debounce<A extends unknown[]>(
   fn: (...args: A) => void,
   ms: number,
-): ((...args: A) => void) & { cancel: () => void } {
+): ((...args: A) => void) & { cancel: () => void; flush: () => void } {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending: (() => void) | undefined;
   const wrapped = (...args: A) => {
     if (timer !== undefined) clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = undefined;
-      fn(...args);
-    }, ms);
+    pending = () => fn(...args);
+    timer = setTimeout(wrapped.flush, ms);
   };
   wrapped.cancel = () => {
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
+    pending = undefined;
+  };
+  wrapped.flush = () => {
+    const call = pending;
+    wrapped.cancel();
+    call?.();
   };
   return wrapped;
 }

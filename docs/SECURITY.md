@@ -85,6 +85,17 @@ Each command with the name of a service runs the same code and the same check as
 service. A gate on the command alone would be no gate, because a user can call the
 service directly.
 
+## Repair issue
+
+Each signed-in user can read the repair issues of Home Assistant through its websocket commands.
+So no issue of the library has private data. The issue about books that are gone from a to-do list
+has a general title and a number as its id. The name of the list and the titles of the books are
+only in the repair flow, and Home Assistant runs that flow only for an admin.
+
+Home Assistant also lets each signed-in user ignore an issue, so a user who is not an admin can hide
+this question. **Buy** then stays on. The question shows again after a restart, or when another book
+goes.
+
 ## HTTP views
 
 | Method and path | Access |
@@ -109,7 +120,7 @@ projection:
 | Loan | `party` |
 | Reading row of another person | The whole row if that person has `share_reading: false`, else `private_notes` |
 | Settings of another person | `wishlist_todo` |
-| Wishlist entry of another person | `todo_entity`, `todo_uid`, `todo_summary`, `todo_late` |
+| Wishlist entry of another person | `todo_entity`, `todo_uid`, `todo_summary`, `todo_late`, `todo_gone`, `todo_replaces` |
 
 The book records, the shared notes and the covers are open to every user. Only an admin
 can download the diagnostics. The download redacts the loan

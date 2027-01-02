@@ -4,7 +4,7 @@ summary: How the library joins the combined export and import of Home Keeper, wh
 implements:
   - custom_components/home_keeper_library/import_export.py
 related: [csv-import-export, home-keeper-dependency, store-models, events-api]
-source_hash: 7cfd2ca6e6a4
+source_hash: 4ef2fd6f9610
 ---
 
 # Home Keeper export and import
@@ -48,8 +48,8 @@ the stored record, with these changes:
   `wishlist_todo_name`.
 - `book.cover` is `{kind, file}` with a relative path in a bundle, else `null`.
 
-`EXCLUDED_KEYS` drops `lookup_tries`, `hk_task_id`, the `todo_uid`, `todo_entity`, `todo_summary`
-and `todo_late` of a wishlist entry and `todo_orphans`. `services.py` reads the names from the
+`EXCLUDED_KEYS` drops `lookup_tries`, `hk_task_id`, `todo_orphans` and each `todo_` key of a
+wishlist entry. `services.py` reads the names from the
 person, area and entity registries and gives plain maps to the pure module. The reply of
 `export_data` is `{format, version, data, skipped}`, and `data` goes through
 `projections.project_export`.

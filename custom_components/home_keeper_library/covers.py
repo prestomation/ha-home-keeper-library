@@ -90,6 +90,9 @@ def reencode(data: bytes, dst: Path, max_px: int = COVER_MAX_PX) -> None:
             image.draft("RGB", (max_px, max_px))
             frame = ImageOps.exif_transpose(image) or image
             frame.thumbnail((max_px, max_px))
+            if frame.mode.startswith("I"):
+                # Grey with 16 bits. Pillow makes each value above 255 white.
+                frame = frame.convert("I").point(lambda value: value / 257).convert("L")
             if frame.mode in ("RGBA", "LA", "P"):
                 rgba = frame.convert("RGBA")
                 flat = Image.new("RGB", rgba.size, (255, 255, 255))

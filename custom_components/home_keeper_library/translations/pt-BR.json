@@ -101,6 +101,21 @@
     "home_keeper_too_old": {
       "title": "O Home Keeper é antigo demais",
       "description": "A aba Biblioteca e as tarefas de empréstimo precisam do Home Keeper versão {version} ou posterior. O cartão, as entidades e os serviços já funcionam. Atualize o Home Keeper."
+    },
+    "wishlist_books_gone": {
+      "title": "Livros sumiram de uma lista de tarefas",
+      "fix_flow": {
+        "step": {
+          "init": {
+            "title": "Livros sumiram de {list}",
+            "description": "Estes livros não estão mais na lista de tarefas {list}:\n\n{books}\n\nVocê os comprou ou removeu?\n\nVocê também pode desativar \"Comprar\" no Home Keeper Library ou adicionar os itens à lista novamente. Então esta pergunta desaparece.",
+            "menu_options": {
+              "buy_off": "Desativar \"Comprar\"",
+              "put_back": "Colocar de volta na lista"
+            }
+          }
+        }
+      }
     }
   },
   "services": {
