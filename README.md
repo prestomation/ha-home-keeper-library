@@ -4,7 +4,7 @@
 
 | Name                                                                |    Stmts |     Miss |   Branch |   BrPart |   Cover |   Missing |
 |-------------------------------------------------------------------- | -------: | -------: | -------: | -------: | ------: | --------: |
-| custom\_components/home\_keeper\_library/\_\_init\_\_.py            |       81 |        0 |        6 |        1 |     99% | 127-\>132 |
+| custom\_components/home\_keeper\_library/\_\_init\_\_.py            |       82 |        0 |        6 |        1 |     99% | 127-\>132 |
 | custom\_components/home\_keeper\_library/api\_surface.py            |       91 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/backend\_i18n.py           |       58 |        3 |       12 |        1 |     94% | 65-66, 88 |
 | custom\_components/home\_keeper\_library/book\_lookup.py            |      110 |       10 |       28 |        7 |     88% |56, 61, 89, 92-\>exit, 113, 130-\>exit, 140, 147-148, 151-152, 165 |
@@ -14,31 +14,33 @@
 | custom\_components/home\_keeper\_library/const.py                   |       87 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/coordinator.py             |       62 |        0 |       10 |        1 |     99% | 115-\>113 |
 | custom\_components/home\_keeper\_library/covers.py                  |      236 |       22 |       72 |       10 |     90% |89, 99, 109, 142, 158-159, 171-\>exit, 192, 207-208, 234, 261, 264, 270-272, 292-293, 320-321, 370, 379, 427 |
-| custom\_components/home\_keeper\_library/csv\_io.py                 |      415 |        2 |      140 |        1 |     99% |  296, 491 |
+| custom\_components/home\_keeper\_library/csv\_io.py                 |      412 |        2 |      138 |        1 |     99% |  295, 490 |
 | custom\_components/home\_keeper\_library/diagnostics.py             |       11 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/entity.py                  |       50 |        1 |        8 |        1 |     97% |        62 |
 | custom\_components/home\_keeper\_library/events.py                  |       40 |        0 |        0 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/frontend\_assets.py        |       17 |        0 |        2 |        0 |    100% |           |
-| custom\_components/home\_keeper\_library/home\_keeper.py            |      135 |        5 |       34 |        2 |     96% |144, 259, 277-279 |
-| custom\_components/home\_keeper\_library/import\_export.py          |      515 |        2 |      200 |        3 |     99% |326-\>324, 579-582, 724-\>726 |
+| custom\_components/home\_keeper\_library/home\_keeper.py            |      137 |        5 |       36 |        2 |     96% |144, 265, 283-285 |
+| custom\_components/home\_keeper\_library/import\_export.py          |      516 |        2 |      200 |        3 |     99% |330-\>328, 583-586, 728-\>730 |
 | custom\_components/home\_keeper\_library/isbn.py                    |       57 |        0 |       18 |        0 |    100% |           |
-| custom\_components/home\_keeper\_library/loan\_sync.py              |      131 |       15 |       50 |       13 |     85% |79-\>exit, 97, 112, 121-123, 128-\>131, 140, 147, 151, 168-\>148, 181, 185-186, 198, 205, 212, 215 |
-| custom\_components/home\_keeper\_library/loan\_tasks.py             |      104 |        0 |       36 |        0 |    100% |           |
-| custom\_components/home\_keeper\_library/models.py                  |      622 |        0 |      352 |        0 |    100% |           |
+| custom\_components/home\_keeper\_library/loan\_sync.py              |      127 |        4 |       40 |        5 |     95% |107, 137, 166-\>exit, 210, 216 |
+| custom\_components/home\_keeper\_library/loan\_tasks.py             |      143 |        0 |       46 |        0 |    100% |           |
+| custom\_components/home\_keeper\_library/models.py                  |      635 |        0 |      360 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/openlibrary.py             |      140 |        1 |       64 |        3 |     98% |131, 134-\>129, 142-\>141 |
 | custom\_components/home\_keeper\_library/openlibrary\_account.py    |       51 |        6 |       12 |        3 |     86% |61, 91, 93-95, 102 |
 | custom\_components/home\_keeper\_library/openlibrary\_client.py     |      153 |        6 |       48 |        7 |     94% |109, 156, 191-192, 200-\>exit, 217, 245-\>243, 252-\>255, 258-\>256, 268 |
 | custom\_components/home\_keeper\_library/openlibrary\_contribute.py |       72 |        0 |       28 |        0 |    100% |           |
+| custom\_components/home\_keeper\_library/pass\_runner.py            |       60 |        0 |       12 |        1 |     99% | 56-\>exit |
+| custom\_components/home\_keeper\_library/passes.py                  |       29 |        0 |        2 |        0 |    100% |           |
 | custom\_components/home\_keeper\_library/people.py                  |       36 |        3 |       10 |        3 |     87% |40, 56, 63 |
 | custom\_components/home\_keeper\_library/projections.py             |      189 |        1 |       88 |        1 |     99% |       360 |
 | custom\_components/home\_keeper\_library/sensor.py                  |       75 |        0 |        0 |        0 |    100% |           |
-| custom\_components/home\_keeper\_library/services.py                |      586 |       18 |      162 |       14 |     96% |409-\>422, 415-416, 430-431, 435-\>434, 441, 504-505, 560-\>562, 616, 619, 718, 805-806, 809, 837, 883, 1093, 1122, 1124 |
-| custom\_components/home\_keeper\_library/store.py                   |      513 |       31 |      152 |       27 |     91% |81, 118-\>exit, 134-135, 218, 242-\>244, 248, 275-\>277, 279, 294, 384, 396-\>398, 408-\>413, 439-\>441, 479-\>exit, 507, 587-591, 635, 680-\>694, 758, 766, 768-\>770, 823, 825-\>831, 832-835, 837, 867, 886-\>884, 892-\>889, 905-913 |
-| custom\_components/home\_keeper\_library/todo.py                    |       73 |        9 |       14 |        3 |     86% |112, 132-133, 139, 144-145, 154, 157-158 |
-| custom\_components/home\_keeper\_library/websocket\_api.py          |       79 |        6 |       12 |        2 |     91% |101-108, 124-125, 153-154 |
-| custom\_components/home\_keeper\_library/wishlist.py                |      117 |        0 |       44 |        0 |    100% |           |
-| custom\_components/home\_keeper\_library/wishlist\_sync.py          |      105 |        7 |       28 |        3 |     92% |73-\>exit, 93-\>exit, 99, 109-111, 129-131 |
-| **TOTAL**                                                           | **5191** |  **168** | **1674** |  **113** | **96%** |           |
+| custom\_components/home\_keeper\_library/services.py                |      577 |       18 |      158 |       14 |     96% |409-\>422, 415-416, 430-431, 435-\>434, 441, 504-505, 560-\>562, 616, 619, 718, 805-806, 809, 837, 883, 1077, 1106, 1108 |
+| custom\_components/home\_keeper\_library/store.py                   |      493 |       22 |      140 |       23 |     93% |80, 117-\>exit, 133-134, 217, 241-\>243, 247, 274-\>276, 278, 293, 383, 395-\>397, 407-\>412, 438-\>440, 478-\>exit, 506, 586-590, 634, 679-\>693, 760, 768, 817, 819-\>825, 826-829, 831, 861 |
+| custom\_components/home\_keeper\_library/todo.py                    |      110 |       12 |       18 |        4 |     88% |123-125, 185, 205-206, 212, 217-218, 227, 230-231 |
+| custom\_components/home\_keeper\_library/websocket\_api.py          |       73 |        6 |        8 |        2 |     90% |101-108, 124-125, 153-154 |
+| custom\_components/home\_keeper\_library/wishlist.py                |      235 |        0 |      104 |        1 |     99% | 386-\>384 |
+| custom\_components/home\_keeper\_library/wishlist\_sync.py          |      108 |        3 |       18 |        0 |     98% |   126-128 |
+| **TOTAL**                                                           | **5452** |  **147** | **1730** |  **101** | **96%** |           |
 
 
 ## Setup coverage badge
