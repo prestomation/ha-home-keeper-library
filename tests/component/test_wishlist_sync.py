@@ -89,9 +89,11 @@ async def test_a_list_that_loses_its_items_keeps_buy(
 async def test_a_deleted_item_turns_buy_off_later(
     hass, emma, todo_list, freezer
 ) -> None:
+    updated = async_capture_events(hass, "home_keeper_library_book_updated")
     await _set_items(hass, todo_list, [])
     await _sweep(hass, freezer)
     assert emma()["buy"] is False
+    assert [e.data["book_id"] for e in updated] == [emma()["book_id"]]
     assert emma()["todo_uid"] is None and emma()["todo_entity"] is None
     await _sweep(hass, freezer)
     assert _open(hass, todo_list) == []
@@ -190,3 +192,37 @@ async def test_a_list_of_books_or_media_to_read_is_no_wishlist_list(
     await client.send_json_auto_id({"type": WS + "list_todo_entities"})
     reply = await client.receive_json()
     assert reply["result"]["entities"] == [{"entity_id": todo_list, "name": "Books"}]
+
+
+async def test_a_refused_add_is_tried_again(
+    hass, setup_entry, call, todo_list, freezer, monkeypatch
+) -> None:
+    async def refuse(item: TodoItem) -> None:
+        raise HomeAssistantError("The list is read-only now")
+
+    await call("set_person_settings", {"person_id": BOB, "wishlist_todo": todo_list})
+    book = (await call("add_book", {"title": "Emma", "lookup": False}))["book"]
+    with monkeypatch.context() as patch:
+        patch.setattr(_list(hass, todo_list), "async_create_todo_item", refuse)
+        data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+        await call("add_to_wishlist", data)
+        await _settle(hass)
+    state = setup_entry.runtime_data.store.state
+    assert state["books"][book["id"]]["wishlist"]["todo_entity"] is None
+    await _sweep(hass, freezer)
+    assert _open(hass, todo_list) == ["Emma"]
+
+
+async def test_an_old_choice_of_a_to_read_list_gets_no_item(
+    hass, setup_entry, call
+) -> None:
+    """A person can have such a list from before the check."""
+    own = "todo.home_keeper_library_bob_to_read"
+    store = setup_entry.runtime_data.store
+    await store.set_person_settings(BOB, {"wishlist_todo": own})
+    book = (await call("add_book", {"title": "Emma", "lookup": False}))["book"]
+    data = {"book_id": book["id"], "person_id": BOB, "buy": True}
+    await call("add_to_wishlist", data)
+    await _settle(hass)
+    assert _open(hass, own) == []
+    assert len(store.state["books"]) == 1

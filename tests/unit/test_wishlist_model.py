@@ -234,6 +234,30 @@ class Wishlist(RuleBasedStateMachine):
         self.now += w.ABSENT_SECONDS
         self._sync()
 
+    @precondition(lambda self: self.lists)
+    @rule(book_id=BOOKS, index=PICK)
+    def an_item_goes_away_before_a_read_finds_it(
+        self, book_id: str, index: int
+    ) -> None:
+        """Another user deletes the new item at once. The book does not wait for it."""
+        self._wait()
+        if self.state["books"][book_id]["wishlist"] is not None:
+            return
+        name = sorted(self.lists)[index % len(self.lists)]
+        person_id = next((p for p, n in self.selected.items() if n == name), None)
+        if person_id is None:
+            return
+        todo = self.lists[name]
+        before = list(todo.items)
+        todo.empty = True
+        self.wish(book_id, person_id, True)
+        todo.items = before
+        todo.empty = False
+        self._sync()
+        self.expected[book_id] = (False, False)
+        self.now += w.ABSENT_SECONDS
+        self._sync()
+
     # ── The problems of a list ───────────────────────────────────────────────
 
     @precondition(lambda self: self.lists)

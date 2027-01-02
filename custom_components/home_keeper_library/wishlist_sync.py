@@ -190,6 +190,9 @@ class WishlistSync:
             absent=self._absent,
         )
         self._absent = plan.absent
+        # A person can have a list from before, when the library accepted each list.
+        usable = todo_lists(self._hass)
+        plan.adds = [op for op in plan.adds if op.entity_id in usable]
         # Only the calls that worked go into the document. The next pass tries the
         # other ones again.
         plan.removes = [

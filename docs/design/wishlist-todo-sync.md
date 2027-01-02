@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/wishlist.py
   - custom_components/home_keeper_library/wishlist_sync.py
 related: [store-models, entities, events-api]
-source_hash: 02bdaee23f4d
+source_hash: 02f2f794471d
 ---
 
 # Wishlist and to-do sync
@@ -52,7 +52,9 @@ document, the items of each list, the summary template and the time, and returns
 - an entry that wants an item and has none gets an add step, which sets `todo_entity`;
 - the `add_item` service of the `todo` domain returns no uid, so a later pass binds the
   new item: an open item with the same summary that no other book holds. Until then,
-  `todo_uid` is None, and the sync does not add the item a second time;
+  `todo_uid` is None, and the sync does not add the item a second time. An item that no read
+  finds is gone, and `buy` turns off;
+- an entry that has no item takes an open orphan with the same summary back;
 - a bound item that is gone turns `buy` off, so the sync does not add it again against
   the choice of the user who deleted it;
 - a bound item that is completed marks the book `bought` and fires `book_updated`;
@@ -82,7 +84,8 @@ The summary comes from `backend_strings` `item.summary` in the Home Assistant la
 `wishlist_sync.todo_lists` has the lists that a person can use. `list_todo_entities`,
 `set_person_settings` and the import use it. A list of `wishlist.EXCLUDED_PLATFORMS` is not in
 it: a new item on a To read list adds a book, and one on a list of Home Keeper Media adds a
-movie or a game.
+movie or a game. A person can have such a list from an older version. The sync adds no item
+to it.
 
 ## Trade-offs
 

@@ -202,19 +202,21 @@ def plan_sync(
     """
     plan = SyncPlan()
 
-    def is_gone(entity_id: str, uid: str) -> bool:
-        since = absent.get((entity_id, uid), now)
+    def is_gone(entity_id: str, key: str) -> bool:
+        # *key* is the uid of the item, or the id of the book if no read found it.
+        since = absent.get((entity_id, key), now)
         if now - since >= ABSENT_SECONDS:
             return True
-        plan.absent[(entity_id, uid)] = since
+        plan.absent[(entity_id, key)] = since
         return False
 
-    # The uids that a book or an orphan row holds. A summary never takes one of them.
-    claimed = {(o["entity_id"], o["uid"]) for o in state.get("todo_orphans", [])}
+    orphans = {(o["entity_id"], o["uid"]) for o in state.get("todo_orphans", [])}
+    # The items that a book holds. A summary never takes one of them.
+    held: set[tuple[str, str]] = set()
     for book in state["books"].values():
         entry = book.get("wishlist") or {}
         if entry.get("todo_uid") and entry.get("todo_entity"):
-            claimed.add((entry["todo_entity"], entry["todo_uid"]))
+            held.add((entry["todo_entity"], entry["todo_uid"]))
 
     def order(book_id: str) -> tuple[bool, str]:
         # A book with a link goes first. Another book with the same summary then
@@ -238,9 +240,11 @@ def plan_sync(
                 plan.unbinds.append(UnbindOp(book_id, uid))
             continue
         summary = book_summary(book, template)
+        # A book with no item takes an orphan back. An added item is not an orphan.
+        claimed = held | orphans if linked else held
         if not uid and (found := _find_summary(items, summary, entity_id, claimed)):
             uid = found
-            claimed.add((entity_id, found))
+            held.add((entity_id, found))
             if target == entity_id:
                 plan.binds.append(BindOp(book_id, entity_id, found))
         item = _find(items, uid)
@@ -251,13 +255,13 @@ def plan_sync(
                 plan.bought.append(BoughtOp(book_id))
         elif not linked:
             plan.adds.append(AddOp(book_id, entity_id, summary))
-        elif uid and is_gone(entity_id, uid):
+        elif is_gone(entity_id, uid or book_id):
             plan.unbinds.append(UnbindOp(book_id, buy_off=True))
 
     for orphan in state.get("todo_orphans", []):
         entity_id, uid = orphan["entity_id"], orphan["uid"]
         items = lists.get(entity_id)
-        if items is None:
+        if items is None or (entity_id, uid) in held:
             continue
         item = _find(items, uid)
         if item is not None and _is_open(item):
@@ -284,6 +288,8 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
     call.
     """
     changed: list[str] = []
+    # The orphan rows that have no more use.
+    dropped: set[tuple[str, str]] = set()
 
     def entry_of(book_id: str) -> dict[str, Any]:
         return (state["books"].get(book_id) or {}).get("wishlist") or {}
@@ -294,6 +300,7 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
     for bind in plan.binds:
         if entry := entry_of(bind.book_id):
             entry.update(todo_entity=bind.entity_id, todo_uid=bind.uid)
+            dropped.add((bind.entity_id, bind.uid))
     for bought in plan.bought:
         if entry := entry_of(bought.book_id):
             entry.update(bought=True, buy=False, todo_entity=None, todo_uid=None)
@@ -310,7 +317,7 @@ def apply_plan(state: dict[str, Any], plan: SyncPlan) -> list[str]:
             uid = unbind.uid or entry.get("todo_uid")
             orphan_item(state, {**entry, "todo_uid": uid})
         entry.update(todo_entity=None, todo_uid=None)
-    dropped = {(op.entity_id, op.uid) for op in plan.removes}
+    dropped |= {(op.entity_id, op.uid) for op in plan.removes}
     dropped |= {(op.entity_id, op.uid) for op in plan.drop_orphans}
     state["todo_orphans"] = [
         row

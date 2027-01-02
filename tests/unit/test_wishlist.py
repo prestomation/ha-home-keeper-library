@@ -64,7 +64,10 @@ def test_add_then_bind() -> None:
     assert plan.binds == [w.BindOp("dune", LIST, "u1")] and plan.adds == []
     # An added item that no read found yet is not added again.
     added = _state(todo_entity=LIST)
-    assert _plan(added, {LIST: []}, now=9999.0) == w.SyncPlan()
+    waits = _plan(added, {LIST: []})
+    assert waits.empty and waits.absent == _gone("dune")
+    late = _plan(added, {LIST: []}, now=w.ABSENT_SECONDS, absent=waits.absent)
+    assert late.unbinds == [w.UnbindOp("dune", buy_off=True)]
     assert _plan(added, {LIST: [_item("u1")]}).binds == [w.BindOp("dune", LIST, "u1")]
 
 
@@ -167,11 +170,28 @@ def test_orphans() -> None:
     assert plan.absent == {(LIST, "late"): 600.0}
 
 
-def test_a_book_does_not_take_an_orphan_item() -> None:
+def test_a_book_takes_its_orphan_item_back() -> None:
+    """Without this, a list that removes no item gets one more at each change."""
     state = _state()
     state["todo_orphans"] = [{"entity_id": LIST, "uid": "u1"}]
     plan = _plan(state, {LIST: [_item("u1")]})
-    assert plan.binds == [] and len(plan.adds) == 1
+    assert plan == w.SyncPlan(binds=[w.BindOp("dune", LIST, "u1")])
+    w.apply_plan(state, plan)
+    assert state["todo_orphans"] == []
+    assert state["books"]["dune"]["wishlist"]["todo_uid"] == "u1"
+    # The book can leave the wishlist during the calls. The row then stays.
+    state = _state()
+    state["books"]["dune"]["wishlist"] = None
+    state["todo_orphans"] = [{"entity_id": LIST, "uid": "u1"}]
+    w.apply_plan(state, plan)
+    assert len(state["todo_orphans"]) == 1
+
+
+def test_a_book_that_waits_for_its_item_takes_no_orphan() -> None:
+    state = _state(todo_entity=LIST)
+    state["todo_orphans"] = [{"entity_id": LIST, "uid": "u1"}]
+    plan = _plan(state, {LIST: [_item("u1")]})
+    assert plan.binds == [] and plan.adds == []
     assert plan.removes == [w.RemoveOp(LIST, "u1")]
 
 

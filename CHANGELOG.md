@@ -10,7 +10,7 @@ is the single source of truth (see `RELEASE.md`).
 ### Fixed
 
 - **Tasks from others.** A task that the library did not make cannot return a loan. The library
-  keeps that task, also after you restore a backup or add a second library.
+  keeps that task, also after you restore a backup or add the library again.
 - **Loan dates and tasks.** A loan that you return before its start date gets that date as its
   return date. If you remove a due date and set one again, the loan gets a task.
 - **Steady Buy setting.** **Buy** turns off only after an item is gone from the to-do list for
