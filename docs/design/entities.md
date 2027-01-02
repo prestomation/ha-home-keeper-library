@@ -7,7 +7,7 @@ implements:
   - custom_components/home_keeper_library/sensor.py
   - custom_components/home_keeper_library/todo.py
 related: [store-models, people-privilege, events-api]
-source_hash: 824211118988
+source_hash: 9802e4aa8537
 ---
 
 # Coordinator and entities
@@ -80,6 +80,9 @@ is the book id.
   lookup queue reads Open Library for it.
 - Deleting an item removes the `want` row.
 - Each change checks the caller first ([people-privilege](people-privilege.md#entities)).
+  `async_set_context` and `async_request_call` keep the context of each service call in its own
+  record, and the method takes it 1 time. A method with no record has no service call, as with
+  Assist, and `models.may_change_to_read_list` permits it.
 
 ## Trade-offs
 

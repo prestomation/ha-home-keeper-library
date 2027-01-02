@@ -54,5 +54,7 @@ its privacy rules to these entities:
 
 - Only the user of the person and an admin can change the **To read** list of that
   person. An automation can change it too.
+  Each person who talks to Assist can also change it, because Assist does not tell the
+  library who speaks.
 - If **Share reading** is off, the 3 entities of the person are unavailable. They come
   back when **Share reading** is on again.

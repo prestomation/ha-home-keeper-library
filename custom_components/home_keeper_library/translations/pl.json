@@ -1177,6 +1177,9 @@
     "due_before_start": {
       "message": "Termin zwrotu jest przed datą rozpoczęcia."
     },
+    "returned_before_start": {
+      "message": "Data zwrotu jest przed datą rozpoczęcia."
+    },
     "already_on_wishlist": {
       "message": "Książka jest już na liście życzeń."
     },

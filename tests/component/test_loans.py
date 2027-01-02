@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 
 from ha_harness import (
@@ -169,6 +170,7 @@ async def test_reconcile_at_setup(hass, setup_entry, call) -> None:
         "source": {"home_keeper_library": {"loan_id": "gone"}},
         "next_due": "2026-01-01",
         "last_completed": None,
+        "managed_by": {"config_entry_id": setup_entry.entry_id},
     }
     tasks[loan["hk_task_id"]].update(next_due=None, last_completed="2026-10-05")
     assert await hass.config_entries.async_reload(setup_entry.entry_id)
@@ -270,3 +272,273 @@ async def test_disabled_home_keeper_entry(hass, setup_entry, hk_entry) -> None:
     await hass.config_entries.async_set_disabled_by(hk_entry.entry_id, None)
     await hass.async_block_till_done(wait_background_tasks=True)
     assert setup_entry.runtime_data.tab_registered is True
+
+
+async def _lend(call, **fields) -> dict:
+    copy = await _copy(call)
+    data = {"copy_id": copy["id"], "party": "Zed", "due": _due(30), **fields}
+    return (await call("lend_book", data))["loan"]
+
+
+def _loan(entry, loan: dict) -> dict:
+    return entry.runtime_data.store.state["loans"][loan["id"]]
+
+
+async def _settle(hass) -> None:
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_only_the_linked_task_returns_the_loan(hass, setup_entry, call) -> None:
+    """Another user or tool can add a task with the source of a loan."""
+    loan = await _lend(call)
+    source = {"home_keeper_library": {"loan_id": loan["id"]}}
+    add = {"name": "Call Zed", "due": _due(3), "source": source}
+    reply = await hass.services.async_call(
+        "home_keeper", "add_task", add, blocking=True, return_response=True
+    )
+    done = {"task_id": reply["task_id"]}
+    await hass.services.async_call("home_keeper", "complete_task", done, blocking=True)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["returned"] is None
+    # A loan with no link does not bind the completed task, and gets its own one.
+    await setup_entry.runtime_data.store.set_loan_task(loan["id"], None)
+    _fake(hass)["tasks"].pop(loan["hk_task_id"])
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    stored = _loan(setup_entry, loan)
+    assert stored["returned"] is None
+    assert stored["hk_task_id"] not in (None, reply["task_id"])
+
+
+async def test_a_task_of_another_entry_is_never_deleted(
+    hass, setup_entry, call
+) -> None:
+    source = {"home_keeper_library": {"loan_id": "gone"}}
+    row = {"name": "x", "source": source, "next_due": _due(1), "last_completed": None}
+    tasks = _fake(hass)["tasks"]
+    own = {"config_entry_id": setup_entry.entry_id}
+    tasks["own"] = {"id": "own", "managed_by": own, **row}
+    tasks["other"] = {"id": "other", "managed_by": {"config_entry_id": "e0"}, **row}
+    tasks["user"] = {"id": "user", "managed_by": None, **row}
+    await setup_entry.runtime_data.loan_sync.async_reconcile()
+    assert set(tasks) == {"other", "user"}
+
+
+async def test_a_loan_that_starts_later_is_returned_at_its_start(
+    hass, setup_entry, call
+) -> None:
+    loan = await _lend(call, started=_due(5))
+    reply = await call("return_loan", {"loan_id": loan["id"]})
+    assert reply["loan"]["returned"] == _due(5)
+
+
+async def test_a_new_due_date_gives_a_task_again(hass, setup_entry, call) -> None:
+    """The delete of the library itself is not a delete by the user."""
+    loan = await _lend(call)
+    await call("update_loan", {"loan_id": loan["id"], "due": None})
+    await _settle(hass)
+    assert _fake(hass)["tasks"] == {}
+    reply = await call("update_loan", {"loan_id": loan["id"], "due": _due(9)})
+    assert reply["loan"]["hk_task_id"] in _fake(hass)["tasks"]
+
+
+async def test_a_change_during_a_pass_is_not_lost(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user changes the due date while the sync moves it to an earlier change."""
+    copy = await _copy(call)
+    data = {"copy_id": copy["id"], "party": "Zed", "due": _due(30)}
+    loan = (await call("lend_book", data))["loan"]
+    store = setup_entry.runtime_data.store
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        await asyncio.sleep(0)
+        if service == "update_task" and payload["due"] == _due(40):
+            await store.update_loan(loan["id"], {"due": _due(50)})
+        return await real(service, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    await store.update_loan(loan["id"], {"due": _due(40)})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert [c["due"] for c in _calls(hass, "update_task")] == [_due(40), _due(50)]
+
+
+async def test_home_keeper_that_lists_no_new_task_gets_2_at_most(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    copy = await _copy(call)
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def forgets(service, payload, *, response=False):
+        if service == "list_tasks":
+            return {"tasks": []}
+        return await real(service, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", forgets)
+    store = setup_entry.runtime_data.store
+    data = {"direction": "out", "copy_id": copy["id"], "party": "Z", "due": _due(30)}
+    await store.add_loan({**data, "book_id": copy["book_id"]})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert len(_calls(hass, "add_task")) == 2
+
+
+async def _change_once(hass, sync, monkeypatch, service: str, change) -> None:
+    """Make *change* before the first call of a Home Keeper service by the sync."""
+    real = sync._hk
+    left = [change]
+
+    async def slow(name, payload, *, response=False):
+        if name == service and left:
+            await left.pop()()
+        return await real(name, payload, response=response)
+
+    monkeypatch.setattr(sync, "_hk", slow)
+
+
+async def test_a_new_due_date_while_the_library_deletes_the_task(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """Our own delete is not the choice of a user, also if the event comes late."""
+    loan = await _lend(call)
+    store = setup_entry.runtime_data.store
+
+    async def set_due() -> None:
+        await store.update_loan(loan["id"], {"due": _due(50)})
+
+    sync = setup_entry.runtime_data.loan_sync
+    await _change_once(hass, sync, monkeypatch, "delete_task", set_due)
+    await call("update_loan", {"loan_id": loan["id"], "due": None})
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert stored["add_task"] is True
+    assert _fake(hass)["tasks"][stored["hk_task_id"]]["due"] == _due(50)
+
+
+async def test_a_loan_that_ends_during_a_pass_gets_no_task(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    store = setup_entry.runtime_data.store
+    sync = setup_entry.runtime_data.loan_sync
+    sync.enabled = False
+    loans = {loan["id"]: loan for loan in [await _lend(call), await _lend(call)]}
+    first, second = sorted(loans)
+
+    async def end() -> None:
+        await store.return_loan(second)
+
+    await _change_once(hass, sync, monkeypatch, "add_task", end)
+    sync.enabled = True
+    await sync.async_reconcile()
+    sources = [add["source"] for add in _calls(hass, "add_task")]
+    assert sources == [{"home_keeper_library": {"loan_id": first}}]
+
+
+async def test_an_error_of_home_keeper_gives_a_new_try(
+    hass, setup_entry, call, freezer, monkeypatch
+) -> None:
+    from homeassistant.exceptions import HomeAssistantError
+
+    sync = setup_entry.runtime_data.loan_sync
+
+    async def refuse() -> None:
+        raise HomeAssistantError("Home Keeper is busy")
+
+    with monkeypatch.context() as patch:
+        real = type(hass.services).async_call
+
+        async def busy(self, domain, service, *args, **kwargs):
+            if service == "add_task":
+                await refuse()
+            return await real(self, domain, service, *args, **kwargs)
+
+        patch.setattr(type(hass.services), "async_call", busy)
+        loan = await _lend(call)
+        await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"] is None
+    freezer.tick(timedelta(seconds=59))
+    async_fire_time_changed(hass)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"] is None
+    freezer.tick(timedelta(seconds=2))
+    async_fire_time_changed(hass)
+    await _settle(hass)
+    assert _loan(setup_entry, loan)["hk_task_id"]
+    assert sync._retry is None
+
+
+async def test_the_task_of_the_entry_before_goes_with_its_loan(
+    hass, setup_entry, call
+) -> None:
+    """The user removed and added the library. The task has the id of the old entry."""
+    loan = await _lend(call)
+    tasks = _fake(hass)["tasks"]
+    tasks[loan["hk_task_id"]]["managed_by"] = {"config_entry_id": "e0"}
+    await call("delete_loan", {"loan_id": loan["id"]})
+    await _settle(hass)
+    assert tasks == {}
+
+
+async def test_a_loan_cannot_end_before_it_starts(hass, setup_entry, call) -> None:
+    import pytest
+    from homeassistant.exceptions import ServiceValidationError
+
+    loan = await _lend(call)
+    with pytest.raises(ServiceValidationError) as err:
+        await call("return_loan", {"loan_id": loan["id"], "returned": _due(-1)})
+    assert err.value.translation_key == "returned_before_start"
+    await call("return_loan", {"loan_id": loan["id"]})
+    with pytest.raises(ServiceValidationError) as err:
+        await call("update_loan", {"loan_id": loan["id"], "started": _due(1)})
+    assert err.value.translation_key == "returned_before_start"
+
+
+async def test_a_task_that_the_user_deletes_at_once_stays_away(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user deletes the new task before the library has its id."""
+    sync = setup_entry.runtime_data.loan_sync
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        result = await real(service, payload, response=response)
+        if service == "add_task":
+            data = {"task_id": result["task_id"]}
+            await hass.services.async_call("home_keeper", "delete_task", data, True)
+            await hass.async_block_till_done()
+        return result
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    loan = await _lend(call)
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert len(_calls(hass, "add_task")) == 1
+
+
+async def test_a_task_of_a_restore_that_the_user_deletes_stays_away(
+    hass, setup_entry, call, monkeypatch
+) -> None:
+    """The user deletes a task that the library found, before the link is stored."""
+    sync = setup_entry.runtime_data.loan_sync
+    loan = await _lend(call)
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    task_id, stored["hk_task_id"] = stored["hk_task_id"], None
+    real = sync._hk
+
+    async def slow(service, payload, *, response=False):
+        result = await real(service, payload, response=response)
+        if service == "list_tasks" and task_id in _fake(hass)["tasks"]:
+            data = {"task_id": task_id}
+            await hass.services.async_call("home_keeper", "delete_task", data, True)
+            await hass.async_block_till_done()
+        return result
+
+    monkeypatch.setattr(sync, "_hk", slow)
+    await sync.async_reconcile()
+    await _settle(hass)
+    stored = _loan(setup_entry, loan)
+    assert (stored["hk_task_id"], stored["add_task"]) == (None, False)
+    assert len(_calls(hass, "add_task")) == 1

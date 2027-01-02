@@ -23,6 +23,9 @@ Run the cheapest tier first.
 - The unit tier needs only `pip install pytest PyYAML hypothesis`. It tests the pure core,
   the CI scripts, the docs tool, the backend strings and translation parity. The ISBN and
   CSV tests are property-based round trips.
+- **A PR runs the model tests (`test_*_model.py`) with the same inputs each time**, so a green
+  PR does not show that they pass with other ones. After a change of a sync or its model, run
+  `bash ci/test-models-random.sh 50`. Add a test for each sequence that fails.
 - The component tier runs a real Home Assistant through `pytest-homeassistant`
   (`requirements-ha-test.txt`), with real registries and config entries and mocked I/O. The
   oldest Home Assistant lane uses the community harness, so import its helpers from

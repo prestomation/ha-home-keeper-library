@@ -305,41 +305,41 @@ def _todo_entity(hass, entity_id: str):
 async def test_to_read_list_refuses_other_users(
     hass, setup_entry, call, persons
 ) -> None:
-    from homeassistant.components.todo import TodoItem, TodoItemStatus
     from homeassistant.core import Context
     from homeassistant.exceptions import HomeAssistantError
 
     store = setup_entry.runtime_data.store
     book = await _book(call)
-    bob_id = persons["user"].id
-    own = _todo_entity(hass, "todo.home_keeper_library_bob_to_read")
-    other = _todo_entity(hass, "todo.home_keeper_library_alice_to_read")
+
+    async def change(who: str, name: str, service: str, **data) -> None:
+        await hass.services.async_call(
+            TODO,
+            service,
+            data,
+            target={"entity_id": f"todo.home_keeper_library_{name}_to_read"},
+            blocking=True,
+            context=Context(user_id=persons[who].id),
+        )
+
     # Bob changes his own list.
-    own.async_set_context(Context(user_id=bob_id))
-    await own.async_create_todo_item(TodoItem(summary="Dune"))
+    await change("user", "bob", "add_item", item="Dune")
     assert store.reading_row(BOB, book["id"])["status"] == "want"
     # Bob cannot change the list of Alice.
     await call(
         "set_reading", {"book_id": book["id"], "person_id": ALICE, "status": "want"}
     )
-    other.async_set_context(Context(user_id=bob_id))
-    for attempt in (
-        other.async_create_todo_item(TodoItem(summary="Dune")),
-        other.async_update_todo_item(
-            TodoItem(uid=book["id"], status=TodoItemStatus.COMPLETED)
-        ),
-        other.async_delete_todo_items([book["id"]]),
+    for service, data in (
+        ("add_item", {"item": "Dune"}),
+        ("update_item", {"item": book["id"], "status": "completed"}),
+        ("remove_item", {"item": [book["id"]]}),
     ):
         with pytest.raises(HomeAssistantError) as info:
-            await attempt
+            await change("user", "alice", service, **data)
         assert info.value.translation_key == "todo_not_allowed"
         assert info.value.translation_placeholders == {"person": "Alice"}
     assert store.reading_row(ALICE, book["id"])["status"] == "want"
     # The admin user changes any list.
-    own.async_set_context(Context(user_id=persons["admin"].id))
-    await own.async_update_todo_item(
-        TodoItem(uid=book["id"], status=TodoItemStatus.COMPLETED)
-    )
+    await change("admin", "bob", "update_item", item=book["id"], status="completed")
     assert store.reading_row(BOB, book["id"])["status"] == "read"
     # Through the todo service, a user with no person cannot change the list.
     dan = await hass.auth.async_create_user("Dan", group_ids=["system-users"])
@@ -387,3 +387,173 @@ async def test_entities_are_unavailable_while_sharing_is_off(
     await hass.async_block_till_done()
     assert hass.states.get(ids[0]).state == "1"
     assert hass.states.get(ids[2]).state == "0"
+
+
+LISTS = {ALICE: "alice_to_read", BOB: "bob_to_read"}
+
+
+async def _todo(hass, service: str, user, data: dict, *, person: str = ALICE, **kwargs):
+    """Call a to-do service on the To read list of a person. No *user* is no user."""
+    from homeassistant.core import Context
+
+    return await hass.services.async_call(
+        "todo",
+        service,
+        data,
+        target={"entity_id": f"todo.home_keeper_library_{LISTS[person]}"},
+        blocking=True,
+        context=Context(user_id=user.id if user else None),
+        **kwargs,
+    )
+
+
+async def _assist(hass, intent_type: str, title: str) -> None:
+    """Say a sentence of Assist about the To read list of Alice."""
+    from homeassistant.helpers import intent
+
+    name = hass.states.get("todo.home_keeper_library_alice_to_read").name
+    slots = {"item": {"value": title}, "name": {"value": name}}
+    await intent.async_handle(hass, "test", intent_type, slots)
+
+
+@pytest.fixture
+async def intents(hass) -> list[str]:
+    """The to-do intents. An older Home Assistant has fewer."""
+    from homeassistant.components.todo import intent as todo_intent
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "intent", {})
+    await hass.async_block_till_done()
+    found = sorted(v for k, v in vars(todo_intent).items() if k.startswith("INTENT_"))
+    assert found[:2] == ["HassListAddItem", "HassListCompleteItem"]
+    return found
+
+
+@pytest.mark.parametrize("before", ["nothing", "refused", "read", "failed"])
+async def test_assist_changes_a_to_read_list(
+    hass, setup_entry, persons, intents, before
+) -> None:
+    """Assist gives no user. The user of an earlier call must not count."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    bob = persons["user"]
+    rows = setup_entry.runtime_data.store.state["reading"]
+    after = {
+        "HassListAddItem": "want",
+        "HassListCompleteItem": "read",
+        "HassListRemoveItem": None,
+    }
+    for intent_type in intents:
+        title = f"Dune {intent_type}"
+        if intent_type != "HassListAddItem":
+            await _todo(hass, "add_item", None, {"item": title})
+        if before == "read":
+            await _todo(hass, "get_items", bob, {}, return_response=True)
+        elif before == "refused":
+            with pytest.raises(HomeAssistantError):
+                await _todo(hass, "add_item", bob, {"item": "Emma"})
+        elif before == "failed":
+            with pytest.raises(HomeAssistantError):
+                await _todo(hass, "remove_item", bob, {"item": "No"})
+        await _assist(hass, intent_type, title)
+        books = setup_entry.runtime_data.store.state["books"]
+        book_id = next(b["id"] for b in books.values() if b["title"] == title)
+        row = rows[ALICE].get(book_id)
+        assert (row["status"] if row else None) == after[intent_type]
+
+
+@pytest.mark.parametrize("who", ["user", "admin"])
+@pytest.mark.parametrize("assist_is_first", [True, False])
+async def test_assist_during_the_call_of_a_user(
+    hass, setup_entry, persons, intents, monkeypatch, who, assist_is_first
+) -> None:
+    """The call and Assist do not get the rights of each other."""
+    import asyncio
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.home_keeper_library import people
+
+    real = people.actor_for_user
+
+    async def slow(hass, user_id):
+        for _ in range(3):
+            await asyncio.sleep(0)
+        return await real(hass, user_id)
+
+    monkeypatch.setattr(people, "actor_for_user", slow)
+    call = _todo(hass, "add_item", persons[who], {"item": "From the call"})
+    speech = _assist(hass, "HassListAddItem", "From Assist")
+    steps = [speech, call] if assist_is_first else [call, speech]
+    results = await asyncio.gather(*steps, return_exceptions=True)
+    if assist_is_first:
+        results.reverse()
+    assert results[1] is None
+    assert isinstance(results[0], HomeAssistantError) is (who == "user")
+    books = setup_entry.runtime_data.store.state["books"].values()
+    wanted = {"From Assist"} | ({"From the call"} if who == "admin" else set())
+    assert {b["title"] for b in books} == wanted
+
+
+async def test_2_calls_on_a_to_read_list_keep_their_users(
+    hass, setup_entry, persons, monkeypatch
+) -> None:
+    """The second call comes while the first one waits."""
+    import asyncio
+
+    from homeassistant.core import Context
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.home_keeper_library import people
+
+    real = people.actor_for_user
+
+    async def slow(hass, user_id):
+        await asyncio.sleep(0)
+        return await real(hass, user_id)
+
+    monkeypatch.setattr(people, "actor_for_user", slow)
+    target = {"entity_id": "todo.home_keeper_library_alice_to_read"}
+
+    def add(who: str, title: str):
+        return hass.services.async_call(
+            "todo",
+            "add_item",
+            {"item": title},
+            target=target,
+            blocking=True,
+            context=Context(user_id=persons[who].id),
+        )
+
+    for order in (("user", "admin"), ("admin", "user")):
+        results = await asyncio.gather(
+            *(add(who, f"{who} {order}") for who in order), return_exceptions=True
+        )
+        for who, result in zip(order, results, strict=True):
+            if who == "admin":
+                assert result is None
+            else:
+                assert isinstance(result, HomeAssistantError)
+                assert result.translation_key == "todo_not_allowed"
+    titles = [
+        b["title"] for b in setup_entry.runtime_data.store.state["books"].values()
+    ]
+    assert len(titles) == 2 and all(title.startswith("admin") for title in titles)
+
+
+async def test_1_call_changes_2_to_read_lists(hass, setup_entry, persons) -> None:
+    """Home Assistant runs a call for 2 entities in another way."""
+    from homeassistant.core import Context
+
+    store = setup_entry.runtime_data.store
+    names = ("alice", "bob")
+    await hass.services.async_call(
+        "todo",
+        "add_item",
+        {"item": "Dune"},
+        target={"entity_id": [f"todo.home_keeper_library_{n}_to_read" for n in names]},
+        blocking=True,
+        context=Context(user_id=persons["admin"].id),
+    )
+    assert store.state["reading"][ALICE] and store.state["reading"][BOB]

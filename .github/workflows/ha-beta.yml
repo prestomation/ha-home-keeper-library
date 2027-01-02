@@ -10,6 +10,9 @@ name: HA beta (early warning)
 # container suites against `beta` nightly. A failure here is the warning that a
 # breaking change is inbound — it gates nothing.
 #
+# The `models` job is not a Home Assistant beta check. It gives the model tests new
+# random inputs each night, and it has a tracking issue of its own.
+#
 # The two jobs that matter most for advance notice are `upgrade` (which this
 # template does not ship — see below) and `typing`: upstream deprecations and
 # signature changes surface as type errors well before they surface as broken
@@ -195,9 +198,28 @@ jobs:
       - name: Run mypy
         run: mypy custom_components/home_keeper_library
 
+  models:
+    name: Model tests with random inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install unit test deps
+        run: pip install pytest PyYAML hypothesis
+
+      # A PR uses the same inputs in each run, so that it never fails by chance.
+      # This job looks for a sequence that those inputs do not have.
+      - name: Run the model tests
+        run: bash ci/test-models-random.sh 20
+
   report:
     name: File a regression issue
-    needs: [integration, e2e, typing]
+    needs: [integration, e2e, typing, models]
     # A job that hits its `timeout-minutes` ends as `cancelled`, not `failure`, so
     # `failure()` alone lets a timed-out nightly go quiet. `!cancelled()` stays true
     # when only a job timed out, and is false when someone cancels the whole run by
@@ -209,49 +231,74 @@ jobs:
     permissions:
       issues: write
     steps:
-      # One open issue, reused. A breaking beta stays broken for weeks, and a fresh
-      # issue every night would bury the original diagnosis.
+      # One open issue for each kind of failure, reused. A breaking beta stays broken
+      # for weeks, and a fresh issue every night would bury the original diagnosis.
       - name: Find or create the tracking issue
         uses: actions/github-script@v9
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         with:
           script: |
-            const label = 'ha-beta-regression';
+            const needs = JSON.parse(process.env.NEEDS);
+            const failed = (job) => ['failure', 'cancelled'].includes(needs[job].result);
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const body = `Nightly Home Assistant \`beta\` run failed: ${runUrl}\n\n` +
-              `This integration may be broken on the next Home Assistant release. ` +
-              `Check which job failed or timed out — \`typing\` points at a deprecated or changed ` +
-              `API, \`integration\`/\`e2e\` at behavior that no longer works.`;
 
-            // Make sure the label exists before searching or applying it.
-            try {
-              await github.rest.issues.getLabel({ ...context.repo, name: label });
-            } catch {
-              await github.rest.issues.createLabel({
-                ...context.repo, name: label, color: 'B60205',
+            const reports = [];
+            if (['integration', 'e2e', 'typing'].some(failed)) {
+              reports.push({
+                label: 'ha-beta-regression',
                 description: 'Fails against the Home Assistant beta',
+                title: 'Fails against the Home Assistant beta',
+                body: `Nightly Home Assistant \`beta\` run failed: ${runUrl}\n\n` +
+                  `This integration may be broken on the next Home Assistant release. ` +
+                  `Check which job failed or timed out — \`typing\` points at a deprecated or changed ` +
+                  `API, \`integration\`/\`e2e\` at behavior that no longer works.`,
+              });
+            }
+            if (failed('models')) {
+              reports.push({
+                label: 'stateful-search-failure',
+                description: 'The nightly random model search failed',
+                title: 'The nightly random model search failed',
+                body: `The \`Model tests with random inputs\` job failed or timed out: ${runUrl}\n\n` +
+                  `This is not a Home Assistant beta check. A model test got new random inputs. ` +
+                  `The job log shows the steps that fail. Add these steps as a plain test, then ` +
+                  `fix the defect. A job that timed out shows no such steps. ` +
+                  `A pass on a later night does not close this issue. Close it after the fix.`,
               });
             }
 
-            const { data: open } = await github.rest.issues.listForRepo({
-              ...context.repo, labels: label, state: 'open', per_page: 1,
-            });
+            for (const { label, description, title, body } of reports) {
+              // Make sure the label exists before searching or applying it.
+              try {
+                await github.rest.issues.getLabel({ ...context.repo, name: label });
+              } catch {
+                await github.rest.issues.createLabel({
+                  ...context.repo, name: label, color: 'B60205', description,
+                });
+              }
 
-            if (open.length) {
-              await github.rest.issues.createComment({
-                ...context.repo, issue_number: open[0].number, body,
+              const { data: open } = await github.rest.issues.listForRepo({
+                ...context.repo, labels: label, state: 'open', per_page: 1,
               });
-              core.notice(`Commented on existing issue #${open[0].number}`);
-            } else {
-              const { data: issue } = await github.rest.issues.create({
-                ...context.repo,
-                title: 'Fails against the Home Assistant beta',
-                body, labels: [label],
-              });
-              core.notice(`Opened issue #${issue.number}`);
+
+              if (open.length) {
+                await github.rest.issues.createComment({
+                  ...context.repo, issue_number: open[0].number, body,
+                });
+                core.notice(`Commented on existing issue #${open[0].number}`);
+              } else {
+                const { data: issue } = await github.rest.issues.create({
+                  ...context.repo, title, body, labels: [label],
+                });
+                core.notice(`Opened issue #${issue.number}`);
+              }
             }
 
   # The reverse of `report`: a green nightly run closes the open issue, so a fixed
-  # regression does not stay open. A manual run neither files nor closes.
+  # regression does not stay open. A manual run neither files nor closes. `models` is
+  # not here: it gets new inputs each night, so a pass does not show that a defect is
+  # gone. A person closes its issue after the fix.
   close-on-recovery:
     name: Close the regression issue
     needs: [integration, e2e, typing]

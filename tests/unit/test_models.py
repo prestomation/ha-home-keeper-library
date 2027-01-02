@@ -7,6 +7,8 @@ from datetime import date
 
 import ex.models as m
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 NOW = "2026-10-05T12:00:00+00:00"
 TODAY = "2026-10-05"
@@ -53,6 +55,10 @@ def test_normalize_state_fills_and_filters() -> None:
     assert state["rooms"] == {}
     assert state["todo_orphans"] == [{"entity_id": "todo.a", "uid": "1"}]
     assert m.normalize_state({"todo_orphans": "x"})["todo_orphans"] == []
+    unseen = {"entity_id": "todo.a", "uid": None, "summary": "Dune"}
+    bad = [{**unseen, "summary": None}, {"entity_id": "todo.a", "summary": "Dune"}]
+    rows = m.normalize_state({"todo_orphans": [unseen, *bad]})["todo_orphans"]
+    assert rows == [unseen]
 
 
 @pytest.mark.parametrize(
@@ -285,7 +291,19 @@ def test_iso_date() -> None:
     assert m.iso_date(date(2026, 1, 2), "f") == "2026-01-02"
     assert m.iso_date("2026-01-02T10:00:00", "f") == "2026-01-02"
     assert m.iso_date(" 2026-01-02 ", "f") == "2026-01-02"
-    assert _err(m.iso_date, "2026-13-01", "f").key == "invalid_date"
+    assert m.iso_date("2026-01-02 10:00:00+02:00", "f") == "2026-01-02"
+    for bad in (
+        "2026-13-01",
+        "2027-03-01junk",
+        "2027-03-01 junk",
+        "2027-03-01T",
+        "2027-03-01x10",
+        "20270301",
+        "2027-W09-1",
+        "x2027-03-01",
+        "\u0662027-03-01",
+    ):
+        assert _err(m.iso_date, bad, "f").key == "invalid_date", bad
     assert _err(m.iso_date, 20260101, "f").key == "invalid_date"
 
 
@@ -628,6 +646,30 @@ def test_book_summary_and_keys() -> None:
     )
     assert m.fold("Élan, Vital!") == "elan vital"
     assert m.fold(None) == ""
+
+
+@pytest.mark.parametrize(
+    ("value", "key"),
+    [
+        ("Straße", "strasse"),
+        ("İstanbul", "istanbul"),
+        ("ﬃ  Café", "ffi cafe"),
+        ("Living_room-2", "living room 2"),
+        # The key of these is different if the accents go before the case. Home
+        # Keeper Media has the same function, so the 2 give the same key.
+        ("\u1fb3", "\u03b1\u03b9"),
+        ("\u1fbc", "\u03b1\u03b9"),
+        ("!!!", ""),
+    ],
+)
+def test_fold_gives_the_same_key_as_home_keeper_media(value: str, key: str) -> None:
+    assert m.fold(value) == key
+
+
+@given(st.text())
+def test_fold_of_a_key_is_the_key(value: str) -> None:
+    key = m.fold(value)
+    assert m.fold(key) == key
     assert m.title_key("Dune: Messiah", ["Frank Herbert"]) == "dune|herbert"
     assert m.title_key("Dune", ["Herbert, Frank"]) == "dune|herbert"
     assert m.title_key("Dune", "Frank Herbert") == "dune|herbert"
@@ -788,6 +830,33 @@ def test_update_loan() -> None:
     assert cleared["due"] is None and changed == ["due"]
 
 
+def test_update_loan_checks_the_return_date() -> None:
+    loan = {**_loan(started="2026-10-01"), "returned": "2026-10-05"}
+    updated, _ = m.update_loan(loan, {"started": "2026-10-05"})
+    assert updated["started"] == "2026-10-05"
+    late = _err(m.update_loan, loan, {"started": "2026-10-06"})
+    assert late.key == "returned_before_start"
+    # An older version could store such a loan.
+    old = {**loan, "returned": "2026-09-01"}
+    assert m.update_loan(old, {"note": "x"})[1] == ["note"]
+
+
+def test_return_loan() -> None:
+    data = {"direction": "out", "copy_id": "c", "book_id": "b", "party": "Al"}
+    loan = m.build_loan({**data, "started": "2026-10-05"}, today="2026-10-01")
+    before = dict(loan)
+    assert m.return_loan(loan, None, today="2026-10-09")["returned"] == "2026-10-09"
+    # A loan that starts later ends at its start.
+    assert m.return_loan(loan, None, today="2026-10-01")["returned"] == "2026-10-05"
+    given_date = m.return_loan(loan, "2026-10-07", today="2026-10-09")
+    assert given_date == {**loan, "returned": "2026-10-07"}
+    same_day = m.return_loan(loan, "2026-10-05", today="2026-10-09")
+    assert same_day["returned"] == "2026-10-05"
+    early = _err(m.return_loan, loan, "2026-10-04", today="2026-10-09")
+    assert early.key == "returned_before_start"
+    assert loan == before
+
+
 def test_loan_state() -> None:
     loan = _loan(started="2026-10-01", due="2026-10-04")
     assert m.is_open(loan)
@@ -884,3 +953,27 @@ def test_derived_reads() -> None:
     assert m.find_book_by_isbn(state, "9780441478125")["id"] == "b"
     assert m.find_book_by_isbn(state, None, "080442957X")["id"] == "c"
     assert m.find_book_by_isbn(state, "9780000000002", "0000000000") is None
+
+
+@pytest.mark.parametrize(
+    ("is_service_call", "user_id", "is_admin", "caller", "allowed"),
+    [
+        (False, None, False, None, True),  # Assist
+        (True, None, False, None, True),  # An automation
+        (True, "u", True, None, True),
+        (True, "u", False, "alice", True),
+        (True, "u", False, "bob", False),
+        (True, "u", False, None, False),
+    ],
+)
+def test_who_can_change_a_to_read_list(
+    is_service_call, user_id, is_admin, caller, allowed
+) -> None:
+    may = m.may_change_to_read_list(
+        "alice",
+        is_service_call=is_service_call,
+        user_id=user_id,
+        is_admin=is_admin,
+        caller=caller,
+    )
+    assert may is allowed

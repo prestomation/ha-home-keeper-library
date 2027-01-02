@@ -7,19 +7,19 @@ writes the loan changes through the store. The contract is sections 1 to 6 of
 
 * Each call to Home Keeper is guarded with ``has_service`` and sends
   ``origin: "home_keeper_library"``.
-* ``home_keeper_task_completed`` with the source of a loan returns the loan.
+* ``home_keeper_task_completed`` of the linked task of a loan returns the loan.
   The event of a completion that the library sent itself has the library origin
   and is ignored, so there is no loop.
-* ``home_keeper_task_deleted`` with the source of a loan clears its task id.
+* ``home_keeper_task_deleted`` of the linked task of a loan clears its task id.
 * A reconcile pass runs at setup, after each change of a loan, and when Home
-  Keeper asks the companions to register again.
+  Keeper asks the companions to register again. After an error of Home Keeper, it
+  runs again after some time.
 """
 
 from __future__ import annotations
 
-import asyncio
+import contextlib
 import logging
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import voluptuous as vol
@@ -35,6 +35,8 @@ from .const import (
     ORIGIN,
 )
 from .models import LibraryError
+from .pass_runner import PassRunner
+from .passes import PassResult
 
 if TYPE_CHECKING:
     from .coordinator import LibraryCoordinator
@@ -42,16 +44,22 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 
-class LoanSync:
+class LoanSync(PassRunner):
     """Keeps the Home Keeper tasks of the loans in step with the loans."""
 
+    _name = "loan"
+    _max_changed = 2
+
     def __init__(self, hass: HomeAssistant, coordinator: LibraryCoordinator) -> None:
-        self._hass = hass
-        self._coordinator = coordinator
-        self._lock = asyncio.Lock()
-        self._unsubs: list[Callable[[], None]] = []
+        super().__init__(hass, coordinator)
         self._loans_seen: str = ""
-        self._pending: asyncio.Task[None] | None = None
+        self._links: dict[str, str] = {}
+        # The tasks that the library deletes now.
+        self._deleting: set[str] = set()
+        # The tasks that the user deleted since the last read.
+        self._deleted: set[str] = set()
+        # A call of this pass gave an error.
+        self._failed = False
         # The Home Keeper link turns this on while Home Keeper takes loan tasks.
         self.enabled = False
 
@@ -70,34 +78,21 @@ class LoanSync:
         )
         self.async_schedule()
 
-    @callback
-    def async_stop(self) -> None:
-        """Stop the listeners."""
-        for unsub in self._unsubs:
-            unsub()
-        self._unsubs.clear()
-        if self._pending is not None:
-            self._pending.cancel()
-            self._pending = None
-
     def _loans_key(self) -> str:
+        # A pass writes the task id itself, so that field asks for no pass.
         loans = self._coordinator.store.state["loans"]
-        return repr(sorted((k, sorted(v.items())) for k, v in loans.items()))
+        return repr(
+            sorted(
+                (k, sorted((f, x) for f, x in v.items() if f != "hk_task_id"))
+                for k, v in loans.items()
+            )
+        )
 
     @callback
     def _on_store_change(self) -> None:
         key = self._loans_key()
         if key != self._loans_seen:
             self.async_schedule()
-
-    @callback
-    def async_schedule(self) -> None:
-        """Run a reconcile pass soon."""
-        if self._pending is not None and not self._pending.done():
-            return
-        self._pending = self._coordinator.config_entry.async_create_background_task(
-            self._hass, self.async_reconcile(), "home_keeper_library loan sync"
-        )
 
     def _available(self) -> bool:
         return self.enabled and self._hass.services.has_service(
@@ -120,83 +115,93 @@ class LoanSync:
             )
         except (HomeAssistantError, ValueError, vol.Invalid) as err:
             _LOGGER.debug("home_keeper.%s failed: %s", service, err)
+            self._failed = True
             return None
 
     async def async_reconcile(self) -> None:
         """Make the Home Keeper tasks match the loans."""
-        async with self._lock:
-            for _ in range(2):
-                if not await self._pass():
-                    break
-            self._loans_seen = self._loans_key()
+        await self.async_run()
 
-    async def _pass(self) -> bool:
+    async def _pass(self) -> PassResult:
+        store = self._coordinator.store
+        self._loans_seen = self._loans_key()
+        self._links.update(loan_tasks.task_links(store.state["loans"]))
         if not self._available():
-            return False
+            return PassResult()
+        self._failed = False
+        self._deleted.clear()
         response = await self._hk("list_tasks", {}, response=True)
         if not isinstance(response, dict) or not isinstance(
             response.get("tasks"), list
         ):
-            return False
-        store = self._coordinator.store
-        plan = loan_tasks.plan_reconcile(store.state["loans"], response["tasks"])
-        if plan.empty:
-            return False
-        lang = self._hass.config.language
-        for op in plan.binds:
-            await store.set_loan_task(op.loan_id, op.task_id)
-        for add in plan.adds:
-            loan = store.state["loans"].get(add.loan_id)
-            if loan is None:
-                continue
-            book = store.state["books"].get(loan["book_id"]) or {}
-            payload = loan_tasks.add_task_payload(
-                loan,
-                name=resolve_string(
-                    lang,
-                    loan_tasks.task_name_key(loan),
-                    title=book.get("title", ""),
-                    party=loan.get("party", ""),
-                ),
-                completion_prompt=resolve_string(lang, "loan_task.completion_prompt"),
-                config_entry_id=self._coordinator.config_entry.entry_id,
-            )
-            result = await self._hk("add_task", payload, response=True)
-            task_id = (
-                (result or {}).get("task_id") if isinstance(result, dict) else None
-            )
-            if isinstance(task_id, str):
-                await store.set_loan_task(add.loan_id, task_id)
-        for complete in plan.completes:
-            await self._hk(
-                "complete_task", {"task_id": complete.task_id, "origin": ORIGIN}
-            )
-        for delete in plan.deletes:
-            await self._hk("delete_task", {"task_id": delete.task_id, "force": True})
-        for update in plan.due_updates:
-            await self._hk(
-                "update_task", {"task_id": update.task_id, "due": update.due}
-            )
-        for forget in plan.forgets:
-            await store.forget_loan_task(forget.loan_id, disable=forget.disable)
-        for ret in plan.returns:
-            try:
-                await store.return_loan(ret.loan_id, origin=ORIGIN)
-            except LibraryError:
-                continue
-        return bool(plan.adds or plan.binds or plan.forgets or plan.returns)
+            return PassResult(failed=self._failed)
+        plan = loan_tasks.plan_reconcile(
+            store.state["loans"],
+            response["tasks"],
+            self._coordinator.config_entry.entry_id,
+            self._links,
+        )
+        for op in plan.steps(lambda: store.state["loans"]):
+            await self._do(op)
+        return PassResult(plan.changes_loans, self._failed)
 
-    def _loan_of_event(self, event: Event[Any]) -> str | None:
-        return loan_tasks.loan_id_of({"source": event.data.get("source")})
+    async def _do(self, op: loan_tasks.LoanTaskOp) -> None:
+        store = self._coordinator.store
+        match op:
+            case loan_tasks.BindTaskOp():
+                await self._link(op.loan_id, op.task_id)
+            case loan_tasks.AddTaskOp():
+                await self._add_task(store.state["loans"][op.loan_id])
+            case loan_tasks.CompleteTaskOp():
+                data = {"task_id": op.task_id, "origin": ORIGIN}
+                await self._hk("complete_task", data)
+            case loan_tasks.DeleteTaskOp():
+                self._deleting.add(op.task_id)
+                await self._hk("delete_task", {"task_id": op.task_id, "force": True})
+                self._deleting.discard(op.task_id)
+            case loan_tasks.UpdateDueOp():
+                await self._hk("update_task", {"task_id": op.task_id, "due": op.due})
+            case loan_tasks.ForgetTaskOp():
+                await store.forget_loan_task(op.loan_id, disable=op.disable)
+            case loan_tasks.ReturnLoanOp():
+                with contextlib.suppress(LibraryError):
+                    await store.return_loan(op.loan_id, origin=ORIGIN)
+
+    async def _add_task(self, loan: dict[str, Any]) -> None:
+        store = self._coordinator.store
+        lang = self._hass.config.language
+        book = store.state["books"].get(loan["book_id"]) or {}
+        payload = loan_tasks.add_task_payload(
+            loan,
+            name=resolve_string(
+                lang,
+                loan_tasks.task_name_key(loan),
+                title=book.get("title", ""),
+                party=loan.get("party", ""),
+            ),
+            completion_prompt=resolve_string(lang, "loan_task.completion_prompt"),
+            config_entry_id=self._coordinator.config_entry.entry_id,
+        )
+        result = await self._hk("add_task", payload, response=True)
+        task_id = result.get("task_id") if isinstance(result, dict) else None
+        if isinstance(task_id, str):
+            await self._link(loan["id"], task_id)
+
+    async def _link(self, loan_id: str, task_id: str) -> None:
+        store = self._coordinator.store
+        op = loan_tasks.link_op(store.state["loans"], loan_id, task_id, self._deleted)
+        if isinstance(op, loan_tasks.BindTaskOp):
+            await store.set_loan_task(loan_id, task_id)
+        else:
+            await store.forget_loan_task(loan_id, disable=op.disable)
 
     @callback
     def _on_completed(self, event: Event[Any]) -> None:
         if not self.enabled or event.data.get("origin") == ORIGIN:
             return
-        loan_id = self._loan_of_event(event)
-        if loan_id is None:
-            return
-        self._hass.async_create_task(self._return(loan_id))
+        loans = self._coordinator.store.state["loans"]
+        if loan_id := loan_tasks.loan_to_return(loans, event.data):
+            self._hass.async_create_task(self._return(loan_id))
 
     async def _return(self, loan_id: str) -> None:
         store = self._coordinator.store
@@ -204,18 +209,16 @@ class LoanSync:
         if loan is None or loan.get("returned"):
             return
         await store.return_loan(loan_id, origin=ORIGIN)
-        self._loans_seen = self._loans_key()
 
     @callback
     def _on_deleted(self, event: Event[Any]) -> None:
         if not self.enabled:
             return
-        loan_id = self._loan_of_event(event)
-        if loan_id is None:
-            return
-        loan = self._coordinator.store.state["loans"].get(loan_id)
-        if loan is None or loan.get("hk_task_id") != event.data.get("task_id"):
-            return
-        self._hass.async_create_task(
-            self._coordinator.store.forget_loan_task(loan_id, disable=True)
-        )
+        task_id = event.data.get("task_id")
+        if task_id not in self._deleting:
+            self._deleted.add(task_id)
+        store = self._coordinator.store
+        if loan_id := loan_tasks.loan_without_task(
+            store.state["loans"], event.data, self._deleting
+        ):
+            self._hass.async_create_task(store.forget_loan_task(loan_id, disable=True))

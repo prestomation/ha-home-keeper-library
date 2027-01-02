@@ -37,7 +37,7 @@ LOCK_DIR="${LOCK_DIR:-$ROOT/.setup-ci-deps.lock}"
 # stderr rather than to an array the parent would never see.
 pin_note() { echo "[setup-ci-deps] NOTE: $1" >&2; }
 
-# mutation.yml holds the mutmut pin, as "pip install mutmut==3.7.0".
+# mutation.yml holds the mutmut pin, as "pip install mutmut==3.10.0".
 read_mutmut_pin() {
   local f=".github/workflows/mutation.yml" v=""
   [ -f "$f" ] && v="$(sed -n 's/.*[^#]*mutmut==\([0-9][0-9.]*\).*/\1/p' "$f" | head -1)"

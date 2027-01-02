@@ -21,7 +21,6 @@ from __future__ import annotations
 import csv
 import io
 import re
-from datetime import date
 from typing import Any
 
 from . import isbn as isbn_mod
@@ -38,6 +37,7 @@ from .models import (
     empty_reading,
     find_shelf_by_path,
     format_from_binding,
+    iso_date,
     location_path,
     title_key,
 )
@@ -234,16 +234,15 @@ def _float(value: str) -> float | None:
 
 
 def _date(value: str) -> str | None:
-    """``YYYY/MM/DD`` or ``YYYY-MM-DD`` to ``YYYY-MM-DD``."""
+    """``YYYY/MM/DD`` or ``YYYY-MM-DD`` to ``YYYY-MM-DD``, or None.
+
+    A month and a day can have 1 digit.
+    """
     value = value.strip().replace("/", "-")
-    match = re.match(r"^(\d{4})-(\d{1,2})-(\d{1,2})", value)
-    if not match:
-        return None
+    value = re.sub(r"-([0-9])(?![0-9])", r"-0\1", value, count=2)
     try:
-        return date(
-            int(match.group(1)), int(match.group(2)), int(match.group(3))
-        ).isoformat()
-    except ValueError:
+        return iso_date(value, "date")
+    except LibraryError:
         return None
 
 

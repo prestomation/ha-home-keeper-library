@@ -16,7 +16,7 @@ summary: What each CI workflow gates, the mutation and typing gates, vale, and h
 | `e2e.yml` | Docker, the real Home Keeper and Playwright; uploads the report on a failure |
 | `walkthrough-preview.yml` | the walkthrough gif comment ([pr-workflow.md](pr-workflow.md#walkthrough-video)) |
 | `docs-preview.yml` | builds the docs site for a PR and links the changed pages |
-| `ha-beta.yml` | nightly against HA `beta`; gates nothing, files and closes `ha-beta-regression` |
+| `ha-beta.yml` | nightly against HA `beta`, and the model tests with random inputs; gates nothing, files and closes `ha-beta-regression`. The model tests have the issue `stateful-search-failure`, which a person closes after the fix |
 | `pytest_coverage.yml` | runs the coverage; `post_coverage_to_pr.yml` posts the comment |
 | `release.yml` | tags and publishes on merge ([changelog-and-release.md](changelog-and-release.md)) |
 | `preview-release.yml` | an installable `X.Y.Z.dev<pr>` build for a labeled PR |

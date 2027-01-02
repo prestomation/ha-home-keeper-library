@@ -53,8 +53,12 @@ def auto_enable_custom_integrations(enable_custom_integrations: Any) -> Any:
 @pytest.fixture
 async def persons(hass, hass_admin_user, hass_read_only_user) -> dict[str, Any]:
     """3 people: Alice is the admin user, Bob a non-admin user, Carol has no user."""
+    from homeassistant.auth.const import GROUP_ID_USER
     from homeassistant.setup import async_setup_component
 
+    # A read-only user can call no entity service. A usual user can, so the library
+    # must do the check.
+    await hass.auth.async_update_user(hass_read_only_user, group_ids=[GROUP_ID_USER])
     assert await async_setup_component(
         hass,
         "person",

@@ -9,7 +9,7 @@ implements:
   - custom_components/home_keeper_library/backend_i18n.py
   - custom_components/home_keeper_library/manifest.json
 related: [store-models, people-privilege, events-api, home-keeper-dependency, frontend-tab-card]
-source_hash: 6bae85d8471e
+source_hash: 2873965fc1d3
 ---
 
 # Architecture
@@ -48,9 +48,9 @@ updates their own reading status through a card, native entities and services.
 
 | Layer | Modules | Rule |
 |---|---|---|
-| Pure core | `const.py`, `isbn.py`, `models.py`, `events.py`, `projections.py`, `openlibrary.py`, `openlibrary_contribute.py`, `csv_io.py`, `import_export.py`, `wishlist.py`, `loan_tasks.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No `homeassistant` import. Time comes in as an argument. |
+| Pure core | `const.py`, `isbn.py`, `models.py`, `events.py`, `projections.py`, `openlibrary.py`, `openlibrary_contribute.py`, `csv_io.py`, `import_export.py`, `wishlist.py`, `loan_tasks.py`, `passes.py`, `card_resource.py`, `backend_i18n.py`, `api_surface.py` | No `homeassistant` import. Time comes in as an argument. |
 | Boundary | `store.py`, `coordinator.py`, `people.py`, `openlibrary_client.py`, `openlibrary_account.py` | Talks to Home Assistant storage, the bus, the person registry and HTTP. |
-| Glue | `__init__.py`, `services.py`, `websocket_api.py`, `covers.py`, `book_lookup.py`, `home_keeper.py`, `loan_sync.py`, `wishlist_sync.py`, `frontend_assets.py`, `card.py`, `config_flow.py`, `diagnostics.py` | Registers surfaces and runs the syncs. |
+| Glue | `__init__.py`, `services.py`, `websocket_api.py`, `covers.py`, `book_lookup.py`, `home_keeper.py`, `loan_sync.py`, `wishlist_sync.py`, `pass_runner.py`, `frontend_assets.py`, `card.py`, `config_flow.py`, `diagnostics.py` | Registers surfaces and runs the syncs. |
 | Platforms | `sensor.py`, `todo.py`, with `entity.py` | `const.PLATFORMS` lists them. |
 
 The mutation allowlist (`only_mutate` in `pyproject.toml`) holds the pure modules with
@@ -89,7 +89,7 @@ resource.
 `api_surface.SERVICE_NAMES`. Each sync, the queue and the Home Keeper link stop through
 `entry.async_on_unload`. The link removes the tab. The static path and the card resource
 stay, because most unloads are half of a reload. `async_remove_entry` deletes the card
-resource when the integration is removed.
+resource and the repair issue when the integration is removed.
 
 ### Config entry
 

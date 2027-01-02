@@ -5,7 +5,7 @@ implements:
   - custom_components/home_keeper_library/people.py
   - custom_components/home_keeper_library/projections.py
 related: [events-api, entities, architecture]
-source_hash: 496683ae64cc
+source_hash: ead8b3c132c0
 ---
 
 # People and privilege
@@ -71,7 +71,7 @@ each signed-in user, because covers are not private.
   `private_notes`;
 - the settings of another person drop `wishlist_todo`;
 - the wishlist entry of another person drops `PRIVATE_WISHLIST_FIELDS` (`todo_entity`,
-  `todo_uid`);
+  `todo_uid`, `todo_summary`);
 - the reply of `get_state` has no `catalog_accounts`.
 
 `projections.project_export` drops the same fields from the section of a Home Keeper
@@ -91,6 +91,8 @@ per-person entities of [entities](entities.md) check the privacy rules in the en
   service call of Home Assistant sets the context of the call on the entity, and the list
   reads its `user_id` through `people.actor_for_user`. The user of the person, an admin
   and a call with no user pass. Another user gets `todo_not_allowed`.
+  Assist makes no service call and gives no user, so it passes too
+  (`models.may_change_to_read_list`).
 
 ## Trade-offs
 

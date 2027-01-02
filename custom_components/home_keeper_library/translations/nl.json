@@ -1177,6 +1177,9 @@
     "due_before_start": {
       "message": "De vervaldatum ligt voor de startdatum."
     },
+    "returned_before_start": {
+      "message": "De retourdatum ligt voor de startdatum."
+    },
     "already_on_wishlist": {
       "message": "Het boek staat al op een verlanglijst."
     },

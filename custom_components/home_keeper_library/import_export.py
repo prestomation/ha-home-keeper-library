@@ -111,6 +111,10 @@ EXCLUDED_KEYS: dict[str, tuple[tuple[str, str], ...]] = {
             "the to-do list of that item; the wishlist sync finds it from the "
             "wishlist_todo of the person",
         ),
+        (
+            "todo_summary",
+            "the text of that item, until the wishlist sync finds the item",
+        ),
     ),
 }
 
@@ -894,7 +898,9 @@ def _match_book(index: BookIndex, key: dict[str, Any]) -> tuple[str | None, str 
 def _loan(data: dict[str, Any], record: dict[str, Any], today: str) -> dict[str, Any]:
     """A checked loan record from the fields of the document."""
     loan = build_loan(data, today=today)
-    loan["returned"] = iso_date(record.get("returned"), "returned")
+    returned = iso_date(record.get("returned"), "returned")
+    # An older version could export a return date before the start. The loan stays.
+    loan["returned"] = returned and max(returned, loan["started"])
     loan["add_task"] = boolean(record.get("add_task", True), "add_task")
     loan["overdue_fired"] = boolean(record.get("overdue_fired", False), "overdue_fired")
     return loan

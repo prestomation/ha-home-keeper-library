@@ -22,7 +22,6 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from . import people, projections
@@ -32,6 +31,7 @@ from .const import DOMAIN, SIGNAL_STORE_CHANGED
 from .coordinator import find_coordinator
 from .models import LibraryError
 from .services import SERVICE_FIELDS, async_run
+from .wishlist_sync import todo_lists
 
 _SPECS = {spec.name: spec for spec in SERVICES}
 
@@ -176,18 +176,10 @@ def ws_list_todo_entities(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """The to-do entities that a wishlist can use. The library lists are left out."""
-    registry = er.async_get(hass)
-    out = []
-    for state in hass.states.async_all("todo"):
-        entry = registry.async_get(state.entity_id)
-        if entry is not None and entry.platform == DOMAIN:
-            continue
-        out.append(
-            {
-                "entity_id": state.entity_id,
-                "name": state.attributes.get("friendly_name") or state.entity_id,
-            }
-        )
-    out.sort(key=lambda row: (str(row["name"]).casefold(), row["entity_id"]))
+    """Each to-do list that a wishlist can use."""
+    out = [
+        {"entity_id": entity_id, "name": name}
+        for entity_id, name in todo_lists(hass).items()
+    ]
+    out.sort(key=lambda row: (row["name"].casefold(), row["entity_id"]))
     connection.send_result(msg["id"], {"entities": out})

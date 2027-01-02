@@ -115,6 +115,9 @@ def test_cell_helpers() -> None:
     assert cio._date("2024/3/5") == "2024-03-05"
     assert cio._date("2024-02-30") is None
     assert cio._date("soon") is None
+    assert cio._date("2024-03-05junk") is None
+    assert cio._date("2024/12/15") == "2024-12-15"
+    assert cio._date("") is None
     assert cio._int(" 7 ") == 7 and cio._int("7.0") is None
     assert cio._float("nan") is None and cio._float("inf") is None
     assert cio._float("1.5") == 1.5

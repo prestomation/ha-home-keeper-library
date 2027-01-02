@@ -6,6 +6,8 @@ import os
 import sys
 import time
 
+import pytest
+from homeassistant.config_entries import ConfigEntryDisabler
 from homeassistant.helpers import issue_registry as ir
 
 from custom_components.home_keeper_library.api_surface import SERVICE_NAMES
@@ -368,3 +370,27 @@ async def test_load_moves_the_old_open_library_keys(
         1,
         1,
     )
+
+
+@pytest.mark.parametrize("step", ["disable", "remove"])
+async def test_an_integration_that_is_off_shows_no_repair_issue(
+    hass, persons, step
+) -> None:
+    entry = await _library_entry(hass)
+    assert _issues(hass) == {"home_keeper_not_set_up"}
+    if step == "disable":
+        by = ConfigEntryDisabler.USER
+        assert await hass.config_entries.async_set_disabled_by(entry.entry_id, by)
+    else:
+        assert await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert _issues(hass) == set()
+
+
+async def test_a_reload_keeps_an_ignored_repair_issue(hass, persons) -> None:
+    entry = await _library_entry(hass)
+    issue = (DOMAIN, "home_keeper_not_set_up")
+    ir.async_ignore_issue(hass, *issue, True)
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert ir.async_get(hass).async_get_issue(*issue).dismissed_version

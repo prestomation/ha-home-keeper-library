@@ -29,7 +29,9 @@ the person. To add many borrowed books, select **Scan borrowed books**
 
 ## Return a loan
 
-Select **Return** on the loan. The loan moves to **Returned** with the date of today.
+Select **Return** on the loan. The loan moves to **Returned** with the date of today. If the
+loan starts after today, the return date is the start date. A return date before the start
+date gives an error.
 
 ## Home Keeper tasks
 
@@ -48,6 +50,8 @@ notifications of Home Keeper.
 | Delete the loan | The library deletes the task. |
 | Delete the task in Home Keeper | The loan stays open and gets no new task. |
 | Change the due date of the loan | The task moves to the new date. |
+
+Only the task that the library added for a loan can return that loan.
 
 Home Keeper locks the name of the task. Select **Task** on a loan to open its task in Home
 Keeper.

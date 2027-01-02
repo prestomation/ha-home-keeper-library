@@ -109,7 +109,7 @@ projection:
 | Loan | `party` |
 | Reading row of another person | The whole row if that person has `share_reading: false`, else `private_notes` |
 | Settings of another person | `wishlist_todo` |
-| Wishlist entry of another person | `todo_entity`, `todo_uid` |
+| Wishlist entry of another person | `todo_entity`, `todo_uid`, `todo_summary` |
 
 The book records, the shared notes and the covers are open to every user. Only an admin
 can download the diagnostics. The download redacts the loan
@@ -125,6 +125,8 @@ library:
 - The To read list of a person takes a change only from the user of that person or
   from an admin user. A call with no user, such as an automation, is trusted. A change
   from another user fails with the error `todo_not_allowed`.
+- By Assist (voice or chat), each person can change the To read list of any person. The library
+  accepts this because Home Assistant gives the list no user for Assist.
 - If a person has `share_reading: false`, the 3 entities of that person are unavailable:
   the To read list and the sensors that show the books read this year and the books that
   the person reads now. The list gives

@@ -133,5 +133,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> 
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: LibraryConfigEntry) -> None:
-    """Remove the card resource when the integration is removed (not on unload)."""
+    """Remove the card resource and the repair issue, but not on each unload."""
+    home_keeper.async_set_issue(hass, None)
     await card.async_unregister_card(hass)
