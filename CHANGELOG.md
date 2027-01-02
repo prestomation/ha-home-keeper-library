@@ -14,6 +14,7 @@ is the single source of truth (see `RELEASE.md`).
 - **Typing and buttons.** New data no longer changes a date or a number while you type it, and a
   button works if new data comes while you press it.
 - **Import errors.** If the import of a large file fails, you see the cause.
+- **Grey covers.** A cover from a grey PNG file with 16 bits no longer becomes white.
 - **New installation.** If you remove the library and install it again, your open loans get their tasks
   again.
 

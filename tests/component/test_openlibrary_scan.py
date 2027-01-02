@@ -393,6 +393,19 @@ async def test_custom_cover_wins_over_a_late_download(hass, setup_entry, call) -
     assert store.book(book["id"])["cover"]["kind"] == "openlibrary"
 
 
+@pytest.mark.parametrize("value", [0, 1000, 33000, 65535])
+def test_reencode_keeps_a_grey_cover_with_16_bits(tmp_path, value) -> None:
+    from custom_components.home_keeper_library import covers
+
+    file = io.BytesIO()
+    Image.new("I;16", (20, 30), value).save(file, "PNG")
+    covers.reencode(file.getvalue(), tmp_path / "x.jpg")
+    with Image.open(tmp_path / "x.jpg") as image:
+        assert (image.size, image.mode) == ((20, 30), "RGB")
+        pixel = image.getpixel((10, 10))
+    assert all(abs(part - value / 257) <= 2 for part in pixel), pixel
+
+
 def test_reencode_leaves_no_temp_file(tmp_path, monkeypatch) -> None:
     from custom_components.home_keeper_library import covers
 
